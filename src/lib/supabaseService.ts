@@ -592,9 +592,11 @@ export const supabaseService = {
         body: JSON.stringify({ key, traderId, deviceId }),
       });
 
-      if (resp.ok) {
+      if (resp.ok || resp.status === 400 || resp.status === 403 || resp.status === 404) {
         const resJson = await resp.json();
-        return resJson;
+        if (resJson && typeof resJson.valid === 'boolean') {
+          return resJson;
+        }
       }
     } catch {
       // fallback to direct Supabase
@@ -647,9 +649,19 @@ export const supabaseService = {
         }
 
         const inputTid = (traderId || '').trim();
-        if (row.trader_id && row.trader_id.trim() !== '') {
-          if (inputTid && row.trader_id !== inputTid) {
-            return { valid: false, reason: `🔒 এই লাইসেন্সটি ট্রেডার আইডি (${row.trader_id}) এর সাথে লক করা!` };
+        if (row.trader_id && String(row.trader_id).trim() !== '') {
+          const expectedTid = String(row.trader_id).trim();
+          if (!inputTid) {
+            return {
+              valid: false,
+              reason: `🔒 এই লাইসেন্সটি Trader UID (${expectedTid}) এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি।`,
+            };
+          }
+          if (expectedTid !== inputTid) {
+            return {
+              valid: false,
+              reason: `🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ${inputTid} | অনুমোদিত UID: ${expectedTid}`,
+            };
           }
         }
 
@@ -665,11 +677,6 @@ export const supabaseService = {
             exp = firstLogin + durationMs;
             updates.exp = exp;
           }
-          needPatch = true;
-        }
-
-        if (!row.trader_id && inputTid) {
-          updates.trader_id = inputTid;
           needPatch = true;
         }
 

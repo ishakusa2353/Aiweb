@@ -100,11 +100,20 @@ async function startServer() {
       }
 
       // 🔒 TRADER ID LOCK (Anti-Sharing Protection)
-      if (license.trader_id && license.trader_id.trim() !== "") {
-        if (inputTraderId && license.trader_id !== inputTraderId) {
+      if (license.trader_id && String(license.trader_id).trim() !== "") {
+        const expectedTid = String(license.trader_id).trim();
+        if (!inputTraderId) {
           return res.status(403).json({
             valid: false,
-            reason: `This license is locked to Trader ID (${license.trader_id})!`
+            code: "TRADER_UID_REQUIRED",
+            reason: `🔒 এই লাইসেন্সটি Trader UID (${expectedTid}) এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি।`
+          });
+        }
+        if (expectedTid !== inputTraderId) {
+          return res.status(403).json({
+            valid: false,
+            code: "TRADER_UID_MISMATCH",
+            reason: `🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ${inputTraderId} | অনুমোদিত UID: ${expectedTid}`
           });
         }
       }
@@ -119,12 +128,6 @@ async function startServer() {
           license.duration_ms = durMs;
           license.exp = license.first_login_at + durMs;
         }
-        needSave = true;
-      }
-
-      // Bind traderId if not bound yet
-      if (!license.trader_id && inputTraderId) {
-        license.trader_id = inputTraderId;
         needSave = true;
       }
 
@@ -217,8 +220,14 @@ async function startServer() {
           needSave = true;
         }
       }
-      if (license.trader_id && inputTraderId && license.trader_id !== inputTraderId) {
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, reason: `এই লাইসেন্সটি ট্রেডার আইডি (${license.trader_id}) এর সাথে লক করা!` })});`);
+      if (license.trader_id && String(license.trader_id).trim() !== "") {
+        const expectedJsonpTid = String(license.trader_id).trim();
+        if (!inputTraderId) {
+          return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_REQUIRED", reason: `🔒 এই লাইসেন্সটি Trader UID (${expectedJsonpTid}) এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি।` })});`);
+        }
+        if (expectedJsonpTid !== inputTraderId) {
+          return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_MISMATCH", reason: `🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ${inputTraderId} | অনুমোদিত UID: ${expectedJsonpTid}` })});`);
+        }
       }
 
       if (!license.first_login_at) {
@@ -228,10 +237,6 @@ async function startServer() {
           license.duration_ms = durMs;
           license.exp = license.first_login_at + durMs;
         }
-        needSave = true;
-      }
-      if (!license.trader_id && inputTraderId) {
-        license.trader_id = inputTraderId;
         needSave = true;
       }
       license.last_used_at = Date.now();

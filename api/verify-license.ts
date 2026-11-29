@@ -49,8 +49,44 @@ export default async function handler(req: any, res: any) {
     }
 
     // Device check
-    if (row.device_id && deviceId && row.device_id !== deviceId) {
-      return res.status(403).json({ valid: false, reason: 'This license is linked to another device.' });
+    const inputDeviceId = (deviceId || '').trim();
+    const registeredDevices = (row.device_id || '')
+      .split(',')
+      .map((d: string) => d.trim())
+      .filter(Boolean);
+    if (inputDeviceId && registeredDevices.length > 0 && !registeredDevices.includes(inputDeviceId)) {
+      let devLimit = row.device_limit !== undefined && row.device_limit !== null ? Number(row.device_limit) : 1;
+      if (row.note && row.note.includes('[DEV_LIMIT:')) {
+        const mDev = row.note.match(/\[DEV_LIMIT:(-?\d+)\]/);
+        if (mDev) devLimit = Number(mDev[1]);
+      }
+      if (row.note && (row.note.includes('UNLIMITED') || row.note.includes('[DEV_LIMIT:0]'))) {
+        devLimit = 0;
+      }
+      const isUnlimited = devLimit === 0 || devLimit === -1 || devLimit >= 9999;
+      if (!isUnlimited && registeredDevices.length >= devLimit) {
+        return res.status(403).json({ valid: false, reason: 'This license is linked to another device.' });
+      }
+    }
+
+    // Strict Trader UID check
+    const inputTraderId = (traderId || '').trim();
+    if (row.trader_id && String(row.trader_id).trim() !== '') {
+      const expectedTid = String(row.trader_id).trim();
+      if (!inputTraderId) {
+        return res.status(403).json({
+          valid: false,
+          code: 'TRADER_UID_REQUIRED',
+          reason: `🔒 এই লাইসেন্সটি Trader UID (${expectedTid}) এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি।`
+        });
+      }
+      if (expectedTid !== inputTraderId) {
+        return res.status(403).json({
+          valid: false,
+          code: 'TRADER_UID_MISMATCH',
+          reason: `🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ${inputTraderId} | অনুমোদিত UID: ${expectedTid}`
+        });
+      }
     }
 
     const now = Date.now();
@@ -63,7 +99,8 @@ export default async function handler(req: any, res: any) {
       valid: true,
       exp: exp,
       tier: row.tier || 'VIP',
-      duration: row.duration || '30d'
+      duration: row.duration || '30d',
+      traderId: row.trader_id || inputTraderId || ''
     });
   } catch (err: any) {
     console.error('License verification error:', err);

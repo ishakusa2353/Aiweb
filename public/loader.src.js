@@ -181,8 +181,22 @@ javascript:(function(){
 
       if (!str) return;
 
-      // Filter out user deals/balance/profile/order packets to eliminate noise
-      if (/"deal|"order|"balance|"user|"auth|"profile|"notification|"history/i.test(str)) {
+      // Capture user/profile/auth Trader UID passively from broker WebSocket packets if present
+      if (/"user|"auth|"profile/i.test(str)) {
+        try {
+          var uidWsMatch = str.match(/"(?:user_?id|trader_?id|account_?id|uid)"\s*:\s*"?(\d{5,15})"?/i);
+          if (uidWsMatch && uidWsMatch[1]) {
+            window.__ISHAK_WS_TRADER_UID__ = uidWsMatch[1];
+            if (typeof window.__ISHAK_SYNC_TRADER_UID__ === "function") {
+              window.__ISHAK_SYNC_TRADER_UID__();
+            }
+          }
+        } catch(e) {}
+        return;
+      }
+
+      // Filter out user deals/balance/order/notification/history packets to eliminate noise
+      if (/"deal|"order|"balance|"notification|"history/i.test(str)) {
         return;
       }
 
@@ -673,6 +687,128 @@ javascript:(function(){
   var SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFiYXp6YXJxaXBscnFxZnl0YWp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg3NDc4NDUsImV4cCI6MjEwNDMyMzg0NX0.7BPbYW6P50Nh3OrkQU_T1GOwib-iKNUhLFoc1GxiNZo";
   var BACKEND_SERVER_URL = "";
   var LOGO_URL = "https://i.ibb.co/qLkRtpxt/file-441.jpg";
+
+  // 🔍 BACKGROUND BROKER PROFILE TRADER UID AUTO-DETECTOR (Non-editable, auto-synced)
+  var detectedBrokerTraderUid = '';
+  var traderUidModalSyncCb = null;
+
+  function extractTraderUidFromText(rawText, allowPureDigits) {
+    if (!rawText) return null;
+    var txt = String(rawText).trim();
+    if (!txt) return null;
+    var m = txt.match(/ID:\s*(\d{4,16})/i);
+    if (m && m[1]) return m[1].trim();
+    if (allowPureDigits) {
+      var digits = txt.replace(/[^0-9]/g, '');
+      if (digits.length >= 5 && digits.length <= 16) return digits.trim();
+    }
+    return null;
+  }
+
+  function detectBrokerTraderUidFromDom() {
+    try {
+      // 1. Primary exact Quotex profile selector from tk reference: span.xHywM
+      var exactEls = document.querySelectorAll('span.xHywM');
+      for (var i = 0; i < exactEls.length; i++) {
+        var uidExact = extractTraderUidFromText(exactEls[i].textContent, true);
+        if (uidExact) return uidExact;
+      }
+
+      // 2. Shadow DOM & Quotex usermenu/profile fallbacks
+      var profileHosts = document.querySelectorAll('qx-usermenu-trigger, [class*="usermenu"], [class*="profile"], [class*="header__usermenu"], [class*="account"]');
+      for (var j = 0; j < profileHosts.length; j++) {
+        var host = profileHosts[j];
+        if (host.shadowRoot) {
+          var srExact = host.shadowRoot.querySelector('span.xHywM');
+          if (srExact) {
+            var srUid = extractTraderUidFromText(srExact.textContent, true);
+            if (srUid) return srUid;
+          }
+          var srSpans = host.shadowRoot.querySelectorAll('span, div, p, b');
+          for (var s = 0; s < srSpans.length; s++) {
+            var stxt = (srSpans[s].textContent || '').trim();
+            if (stxt.length > 0 && stxt.length < 80) {
+              var sUid = extractTraderUidFromText(stxt, false);
+              if (sUid) return sUid;
+            }
+          }
+        }
+        var htxt = (host.textContent || '').trim();
+        if (htxt.length > 0 && htxt.length < 180) {
+          var hUid = extractTraderUidFromText(htxt, false);
+          if (hUid) return hUid;
+        }
+      }
+
+      // 3. Leaf element exact "ID: <digits>" scan in light DOM
+      var leafNodes = document.querySelectorAll('span, div, p, b');
+      for (var k = 0; k < leafNodes.length; k++) {
+        var ln = leafNodes[k];
+        if (ln.children && ln.children.length > 2) continue;
+        var ltxt = (ln.textContent || '').trim();
+        if (ltxt.length > 0 && ltxt.length < 60 && /\bID:\s*\d{5,15}\b/i.test(ltxt)) {
+          var lUid = extractTraderUidFromText(ltxt, false);
+          if (lUid) return lUid;
+        }
+      }
+
+      // 4. WebSocket profile/user packet fallback
+      if (typeof window !== 'undefined' && window.__ISHAK_WS_TRADER_UID__) {
+        return String(window.__ISHAK_WS_TRADER_UID__).trim();
+      }
+    } catch(e) {}
+    return null;
+  }
+
+  function syncBrokerTraderUid() {
+    var liveUid = detectBrokerTraderUidFromDom();
+    if (liveUid && liveUid !== detectedBrokerTraderUid) {
+      detectedBrokerTraderUid = liveUid;
+      try { window.__ISHAK_DETECTED_TRADER_UID__ = liveUid; } catch(e) {}
+      if (typeof traderUidModalSyncCb === 'function') {
+        try { traderUidModalSyncCb(detectedBrokerTraderUid); } catch(e) {}
+      }
+    } else if (liveUid && typeof traderUidModalSyncCb === 'function') {
+      try { traderUidModalSyncCb(liveUid); } catch(e) {}
+    }
+    return liveUid || detectedBrokerTraderUid || '';
+  }
+
+  (function initBrokerTraderUidWatcher() {
+    try {
+      window.__ISHAK_SYNC_TRADER_UID__ = syncBrokerTraderUid;
+      syncBrokerTraderUid();
+
+      var obsTimer = null;
+      var startDomObserver = function() {
+        var target = document.body || document.documentElement;
+        if (!target || typeof MutationObserver === 'undefined') return;
+        var obs = new MutationObserver(function() {
+          if (obsTimer) return;
+          obsTimer = setTimeout(function() {
+            obsTimer = null;
+            syncBrokerTraderUid();
+          }, 150);
+        });
+        obs.observe(target, { childList: true, subtree: true, characterData: true });
+      };
+
+      if (document.body) {
+        startDomObserver();
+      } else {
+        document.addEventListener('DOMContentLoaded', startDomObserver);
+      }
+
+      // Capture-phase click listener (detects UID immediately when user clicks broker profile menu)
+      document.addEventListener('click', function() {
+        syncBrokerTraderUid();
+        setTimeout(syncBrokerTraderUid, 120);
+        setTimeout(syncBrokerTraderUid, 450);
+      }, true);
+
+      setInterval(syncBrokerTraderUid, 1500);
+    } catch(e) {}
+  })();
 
   // 1. CONFIGURATION & STATE (Mandatory selection required on load)
   var tradeDuration = null;
@@ -2392,9 +2528,21 @@ javascript:(function(){
             }
           }
 
-          if (row.trader_id && row.trader_id.trim() !== '') {
-            if (inputTid && row.trader_id !== inputTid) {
-              return { valid: false, reason: '🔒 এই লাইসেন্সটি ট্রেডার আইডি (' + row.trader_id + ') এর সাথে লক করা!' };
+          if (row.trader_id && String(row.trader_id).trim() !== '') {
+            var expectedTid = String(row.trader_id).trim();
+            if (!inputTid) {
+              return {
+                valid: false,
+                code: 'TRADER_UID_REQUIRED',
+                reason: '🔒 এই লাইসেন্সটি Trader UID (' + expectedTid + ') এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি — প্রোফাইল মেনুতে ক্লিক করে পুনরায় চেষ্টা করুন।'
+              };
+            }
+            if (expectedTid !== inputTid) {
+              return {
+                valid: false,
+                code: 'TRADER_UID_MISMATCH',
+                reason: '🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ' + inputTid + ' | অনুমোদিত UID: ' + expectedTid
+              };
             }
           }
 
@@ -2409,11 +2557,6 @@ javascript:(function(){
               exp = firstLogin + durationMs;
               updates.exp = exp;
             }
-            needPatch = true;
-          }
-
-          if (!row.trader_id && inputTid) {
-            updates.trader_id = inputTid;
             needPatch = true;
           }
 
@@ -2518,6 +2661,26 @@ javascript:(function(){
                     }
                   }
 
+                  if (row.trader_id && String(row.trader_id).trim() !== '') {
+                    var expectedGmTid = String(row.trader_id).trim();
+                    if (!inputTid) {
+                      res({
+                        valid: false,
+                        code: 'TRADER_UID_REQUIRED',
+                        reason: '🔒 এই লাইসেন্সটি Trader UID (' + expectedGmTid + ') এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি — প্রোফাইল মেনুতে ক্লিক করে পুনরায় চেষ্টা করুন।'
+                      });
+                      return;
+                    }
+                    if (expectedGmTid !== inputTid) {
+                      res({
+                        valid: false,
+                        code: 'TRADER_UID_MISMATCH',
+                        reason: '🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ' + inputTid + ' | অনুমোদিত UID: ' + expectedGmTid
+                      });
+                      return;
+                    }
+                  }
+
                   if (!row.first_login_at) {
                     gmUpdates.first_login_at = now;
                     var durMs = row.duration_ms ? Number(row.duration_ms) : parseDurationString(row.duration || '30d');
@@ -2556,7 +2719,7 @@ javascript:(function(){
                     exp: exp,
                     duration: row.duration || '30d',
                     tier: row.tier || 'VIP',
-                    traderId: row.trader_id || '',
+                    traderId: row.trader_id || inputTid || '',
                     deviceId: gmUpdates.device_id || row.device_id || myDeviceId
                   });
                 } else {
@@ -2569,22 +2732,32 @@ javascript:(function(){
         });
       }
 
+      function checkBackendFallback() {
+        var hostUrl = (typeof BACKEND_SERVER_URL !== 'undefined' && BACKEND_SERVER_URL) ? BACKEND_SERVER_URL.replace(/\/+$/, '') : '';
+        if (!hostUrl) return Promise.reject(new Error('No backend server url'));
+        return fetch(hostUrl + '/api/verify-license', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: key, traderId: inputTid, deviceId: myDeviceId })
+        }).then(function(r) { return r.json(); });
+      }
+
       checkSupabaseDirect()
         .then(function(res) {
-          if (res && res.valid) {
-            resolve(res);
-          } else if (res && res.valid === false) {
+          if (res && (res.valid || res.valid === false)) {
             resolve(res);
           } else {
             return checkSupabaseGM();
           }
         })
         .catch(function() {
-          return checkSupabaseGM();
+          return checkSupabaseGM().catch(function() {
+            return checkBackendFallback();
+          });
         })
-        .then(function(gmRes) {
-          if (gmRes) {
-            resolve(gmRes);
+        .then(function(fallbackRes) {
+          if (fallbackRes) {
+            resolve(fallbackRes);
           }
         })
         .catch(function() {
@@ -3008,7 +3181,8 @@ javascript:(function(){
         }
       }, 2500);
 
-      verifyLicenseStatus(local.key, local.traderId)
+      var liveScanTid = syncBrokerTraderUid() || detectedBrokerTraderUid || local.traderId || '';
+      verifyLicenseStatus(local.key, liveScanTid)
         .then(function(result) {
           if (hasResolved) return;
           hasResolved = true;
@@ -3017,10 +3191,11 @@ javascript:(function(){
           if (innerStat) innerStat.style.display = 'none';
 
           if (result && result.valid) {
-            saveLocalLicense(local.key, result.exp, result.duration, result.traderId, result.tier);
+            saveLocalLicense(local.key, result.exp, result.duration, result.traderId || liveScanTid || '', result.tier);
             triggerScanAndTrade();
           } else {
             try { localStorage.removeItem('ISHAK_AI_LICENSE'); } catch(e){}
+            if (result && result.reason) showModalToast(null, result.reason, true);
             showKeyModal(function() {
               triggerMainBotScan();
             });
@@ -3307,6 +3482,18 @@ javascript:(function(){
       '</div>' +
       '</div>' +
 
+      // Auto-Detected Read-Only Broker Profile Trader UID Card
+      '<div style="background:linear-gradient(180deg,rgba(17,25,61,0.92),rgba(9,14,40,0.96));border:1px solid rgba(255,184,0,0.28);border-top:1.5px solid rgba(255,184,0,0.5);border-radius:16px;padding:12px;margin-bottom:12px;box-shadow:inset 0 2px 6px rgba(0,0,0,0.7), 0 4px 12px rgba(0,0,0,0.4);">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">' +
+      '<span style="font-size:9.5px;color:#FBBF24;font-family:\'JetBrains Mono\',monospace;font-weight:800;letter-spacing:0.5px;">[TRADER UID]:</span>' +
+      '<span id="k-uid-badge" style="font-size:8.5px;padding:2px 7px;border-radius:6px;font-family:\'JetBrains Mono\',monospace;font-weight:800;letter-spacing:0.4px;background:rgba(245,158,11,0.18);color:#FCD34D;border:1px solid rgba(245,158,11,0.45);">SCANNING PROFILE...</span>' +
+      '</div>' +
+      '<div style="position:relative;">' +
+      '<input id="k-trader-uid" type="text" readonly disabled tabindex="-1" autocomplete="off" placeholder="DETECTING TRADER UID..." style="width:100%;box-sizing:border-box;background:#05091b;border:1.5px solid rgba(255,184,0,0.35);border-radius:11px;color:#FCD34D;font-weight:900;font-size:12.5px;letter-spacing:0.16em;font-family:\'JetBrains Mono\',\'Fira Code\',\'Courier New\',monospace;text-align:center;outline:none;padding:9px 6px;box-shadow:inset 0 3px 8px rgba(0,0,0,0.92);pointer-events:none;user-select:none;-webkit-user-select:none;caret-color:transparent;cursor:not-allowed;" />' +
+      '</div>' +
+      '<div id="k-uid-hint" style="margin-top:7px;font-size:9px;color:#94A3B8;font-family:sans-serif;font-weight:600;text-align:center;">🔍 ব্রোকার প্রোফাইল থেকে অটো-ডিটেক্টেড (ম্যানুয়ালি এডিটযোগ্য নয়)</div>' +
+      '</div>' +
+
       (local && local.exp ? '<div style="background:linear-gradient(180deg,rgba(18,25,62,0.9),rgba(7,12,36,0.95));border-top:1px solid rgba(255,214,0,0.4);border-bottom:1px solid #000;border-radius:12px;padding:8px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;box-shadow:inset 0 2px 4px rgba(0,0,0,0.7);"><span style="color:#CBD5E1;font-size:10px;">⏳ Live Expiry:</span><b id="k-live-timer" style="color:#FFD700;font-size:11px;font-family:monospace;letter-spacing:0.5px;">' + formatCountdown(local.exp) + '</b></div>' : '') +
       '<div style="display:flex;gap:8px;margin-bottom:12px;">' +
       '<button id="k-submit-btn" style="flex:1;background:linear-gradient(180deg,#00E5FF 0%,#00B4D8 50%,#4F46E5 100%);color:#050B1E;border-top:1.5px solid rgba(255,255,255,0.6);border-bottom:2px solid #000;border-left:none;border-right:none;padding:11px;border-radius:12px;font-weight:900;font-size:12px;letter-spacing:0.8px;cursor:pointer;box-shadow:0 8px 25px rgba(0,229,255,0.45), inset 0 1.5px 1.5px rgba(255,255,255,0.6);transition:transform 0.15s,filter 0.15s;font-family:\'Orbitron\',sans-serif;">VERIFY & UNLOCK ⚡</button>' +
@@ -3318,6 +3505,57 @@ javascript:(function(){
 
     document.body.appendChild(km);
     var inputEl = document.getElementById('k-input');
+    var uidInputEl = document.getElementById('k-trader-uid');
+    var uidBadgeEl = document.getElementById('k-uid-badge');
+    var uidHintEl = document.getElementById('k-uid-hint');
+
+    function refreshUidUi(uid) {
+      if (!document.getElementById('k-modal')) return;
+      var cleanUid = (uid || '').trim();
+      if (uidInputEl) {
+        uidInputEl.value = cleanUid ? ('UID: ' + cleanUid) : '';
+        if (cleanUid) {
+          uidInputEl.style.border = '1.5px solid rgba(16,185,129,0.55)';
+          uidInputEl.style.color = '#34D399';
+          uidInputEl.style.background = '#051314';
+        } else {
+          uidInputEl.style.border = '1.5px solid rgba(255,184,0,0.35)';
+          uidInputEl.style.color = '#FCD34D';
+          uidInputEl.style.background = '#05091b';
+        }
+      }
+      if (uidBadgeEl) {
+        if (cleanUid) {
+          uidBadgeEl.innerText = '🔒 AUTO-DETECTED';
+          uidBadgeEl.style.background = 'rgba(16,185,129,0.18)';
+          uidBadgeEl.style.color = '#34D399';
+          uidBadgeEl.style.border = '1px solid rgba(16,185,129,0.5)';
+        } else {
+          uidBadgeEl.innerText = 'SCANNING PROFILE...';
+          uidBadgeEl.style.background = 'rgba(245,158,11,0.18)';
+          uidBadgeEl.style.color = '#FCD34D';
+          uidBadgeEl.style.border = '1px solid rgba(245,158,11,0.45)';
+        }
+      }
+      if (uidHintEl) {
+        uidHintEl.innerText = cleanUid
+          ? '✅ ব্রোকার প্রোফাইল থেকে অটো-ডিটেক্টেড (লকড ও অপরিবর্তনযোগ্য)'
+          : '🔍 প্রোফাইল থেকে অটো-ডিটেক্ট হচ্ছে (প্রয়োজনে ব্রোকার প্রোফাইল আইকনে ক্লিক করুন)';
+        uidHintEl.style.color = cleanUid ? '#6EE7B7' : '#94A3B8';
+      }
+    }
+
+    traderUidModalSyncCb = refreshUidUi;
+    refreshUidUi(syncBrokerTraderUid());
+    var uidPollTimer = setInterval(function() {
+      if (!document.getElementById('k-modal')) {
+        clearInterval(uidPollTimer);
+        traderUidModalSyncCb = null;
+        return;
+      }
+      refreshUidUi(syncBrokerTraderUid());
+    }, 500);
+
     if (local && local.key) inputEl.value = local.key;
     inputEl.focus();
 
@@ -3362,6 +3600,8 @@ javascript:(function(){
     document.getElementById('k-close').onclick = function(e) {
       e.stopPropagation();
       if (countdownInterval) clearInterval(countdownInterval);
+      clearInterval(uidPollTimer);
+      traderUidModalSyncCb = null;
       km.remove();
     };
 
@@ -3369,6 +3609,8 @@ javascript:(function(){
     if (logoutBtn) {
       logoutBtn.onclick = function(e) {
         e.stopPropagation();
+        clearInterval(uidPollTimer);
+        traderUidModalSyncCb = null;
         try { localStorage.removeItem('ISHAK_AI_LICENSE'); } catch(e){}
         showModalToast(km, 'License logged out successfully!', false);
         setTimeout(function() {
@@ -3393,6 +3635,11 @@ javascript:(function(){
         showModalToast(km, '❌ WRONG LICENCES! (ভুল লাইসেন্স কি!)', true);
         return;
       }
+
+      // Always read verified broker UID from internal closure detector (never trust DOM value edits)
+      var verifiedUid = syncBrokerTraderUid() || detectedBrokerTraderUid || '';
+      refreshUidUi(verifiedUid);
+
       var submitBtn = document.getElementById('k-submit-btn');
       submitBtn.innerText = 'Verifying...';
       var innerStat = document.getElementById('ishak-inner-status');
@@ -3402,10 +3649,12 @@ javascript:(function(){
         innerStat.style.display = 'flex';
       }
 
-      verifyLicenseStatus(val, '').then(function(result) {
+      verifyLicenseStatus(val, verifiedUid).then(function(result) {
         if (innerStat) innerStat.style.display = 'none';
         if (result && result.valid) {
-          saveLocalLicense(val, result.exp, result.duration, '', result.tier);
+          clearInterval(uidPollTimer);
+          traderUidModalSyncCb = null;
+          saveLocalLicense(val, result.exp, result.duration, result.traderId || verifiedUid || '', result.tier);
           inputEl.value = '✅ VIP UNLOCKED!';
           inputEl.style.border = '2px solid #10B981';
           inputEl.style.color = '#34D399';
@@ -3426,15 +3675,31 @@ javascript:(function(){
           }, 1200);
         } else {
           submitBtn.innerText = 'VERIFY & UNLOCK ⚡';
-          inputEl.value = 'WRONG LICENCES';
-          inputEl.style.border = '2px solid #EF4444';
-          inputEl.style.color = '#FCA5A5';
-          inputEl.style.background = 'rgba(239,68,68,0.2)';
-          inputEl.style.boxShadow = '0 0 25px rgba(239,68,68,0.7), inset 0 0 10px rgba(239,68,68,0.3)';
-          inputEl.style.animation = 'ishakInputShake 0.45s ease';
+          var errCode = (result && result.code) || '';
+          var errReason = (result && result.reason) || '❌ WRONG LICENCES! (ভুল লাইসেন্স কি!)';
+          var isUidError = (errCode === 'TRADER_UID_REQUIRED' || errCode === 'TRADER_UID_MISMATCH' || /Trader UID|ট্রেডার আইডি/i.test(errReason));
+          var keepKeyValue = isUidError || /ডিভাইস লিমিট|মেয়াদ|ব্লক/i.test(errReason);
+
+          if (!keepKeyValue) {
+            inputEl.value = 'WRONG LICENCES';
+          }
+          if (isUidError && uidInputEl) {
+            uidInputEl.style.border = '2px solid #EF4444';
+            uidInputEl.style.color = '#FCA5A5';
+            uidInputEl.style.background = 'rgba(239,68,68,0.2)';
+            uidInputEl.style.boxShadow = '0 0 22px rgba(239,68,68,0.65), inset 0 0 10px rgba(239,68,68,0.3)';
+            uidInputEl.style.animation = 'ishakInputShake 0.45s ease';
+            setTimeout(function() { if (uidInputEl) uidInputEl.style.animation = ''; }, 480);
+          } else {
+            inputEl.style.border = '2px solid #EF4444';
+            inputEl.style.color = '#FCA5A5';
+            inputEl.style.background = 'rgba(239,68,68,0.2)';
+            inputEl.style.boxShadow = '0 0 25px rgba(239,68,68,0.7), inset 0 0 10px rgba(239,68,68,0.3)';
+            inputEl.style.animation = 'ishakInputShake 0.45s ease';
+          }
           km.style.animation = 'ishakErrorShake 0.45s ease';
           setTimeout(function() { km.style.animation = ''; inputEl.style.animation = ''; }, 480);
-          showModalToast(km, (result && result.reason) || '❌ WRONG LICENCES! (ভুল লাইসেন্স কি!)', true);
+          showModalToast(km, errReason, true);
         }
       }).catch(function() {
         submitBtn.innerText = 'VERIFY & UNLOCK ⚡';
@@ -5653,10 +5918,12 @@ javascript:(function(){
       return;
     }
 
-    verifyLicenseStatus(local.key, local.traderId)
+    var liveSwitchTid = syncBrokerTraderUid() || detectedBrokerTraderUid || local.traderId || '';
+    verifyLicenseStatus(local.key, liveSwitchTid)
       .then(function(res) {
         if (!res || !res.valid) {
           try { localStorage.removeItem('ISHAK_AI_LICENSE'); } catch(e){}
+          if (res && res.reason) showModalToast(null, res.reason, true);
           showKeyModal(function() {
             activateSwitchMode();
           });
