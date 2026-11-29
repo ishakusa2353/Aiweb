@@ -374,7 +374,7 @@ export function calculateQQE(
       isBullish: false,
       isBearish: false,
       scoreImpact: 0,
-      description: 'QQE নিউট্রাল (পর্যাপ্ত হিস্টোরি ডেটা সংগৃহীত হচ্ছে)',
+      description: 'QQE Neutral (collecting sufficient historical data)',
     };
   }
 
@@ -392,7 +392,7 @@ export function calculateQQE(
       isBullish: false,
       isBearish: false,
       scoreImpact: 0,
-      description: 'QQE ইনিশিয়ালাইজড',
+      description: 'QQE Initialized',
     };
   }
 
@@ -434,18 +434,18 @@ export function calculateQQE(
 
   if (isBullCross) {
     scoreImpact = 16;
-    description = 'QQE বুলিশ ট্রেন্ডলাইন ক্রসওভার (ফাস্ট আরএসআই এনভেলপ ব্রেকআউট)';
+    description = 'QQE Bullish Trendline Crossover (Fast RSI Envelope Breakout)';
   } else if (isBearCross) {
     scoreImpact = -16;
-    description = 'QQE বিয়ারিশ ট্রেন্ডলাইন ক্রসওভার (ফাস্ট আরএসআই এনভেলপ ব্রেকডাউন)';
+    description = 'QQE Bearish Trendline Crossover (Fast RSI Envelope Breakdown)';
   } else if (isBullish) {
     scoreImpact = 12;
-    description = `QQE বুলিশ ট্রেন্ড জোন সক্রিয় (${currentSmoothRsi.toFixed(1)} > ${trailingStop.toFixed(1)})`;
+    description = `QQE Bullish Trend Zone Active (${currentSmoothRsi.toFixed(1)} > ${trailingStop.toFixed(1)})`;
   } else if (isBearish) {
     scoreImpact = -12;
-    description = `QQE বিয়ারিশ ট্রেন্ড জোন সক্রিয় (${currentSmoothRsi.toFixed(1)} < ${trailingStop.toFixed(1)})`;
+    description = `QQE Bearish Trend Zone Active (${currentSmoothRsi.toFixed(1)} < ${trailingStop.toFixed(1)})`;
   } else {
-    description = 'QQE নিউট্রাল জোন';
+    description = 'QQE Neutral Zone';
   }
 
   return {
@@ -723,7 +723,7 @@ export function analyzeMarketStructure(candles: Candle[]): MarketStructureInfo {
       lastSwingHigh: candles.length > 0 ? candles[candles.length - 1].high : 0,
       lastSwingLow: candles.length > 0 ? candles[candles.length - 1].low : 0,
       scoreImpact: 0,
-      description: 'পর্যাপ্ত হিস্টোরি না থাকায় মার্কেট স্ট্রাকচার নিরপেক্ষ।',
+      description: 'Market structure neutral due to insufficient candle history.',
     };
   }
 
@@ -765,36 +765,36 @@ export function analyzeMarketStructure(candles: Candle[]): MarketStructureInfo {
   if (isHigherHigh && isHigherLow) {
     structureType = 'BULLISH_HH_HL';
     scoreImpact += 14;
-    description = 'মার্কেট স্ট্রাকচার বুলিশ: হায়ার হাই (HH) এবং হায়ার লো (HL) প্রতিষ্ঠিত।';
+    description = 'Bullish Market Structure: Higher Highs (HH) and Higher Lows (HL) established.';
   } else if (isLowerHigh && isLowerLow) {
     structureType = 'BEARISH_LH_LL';
     scoreImpact -= 14;
-    description = 'মার্কেট স্ট্রাকচার বিয়ারিশ: লোয়ার হাই (LH) এবং লোয়ার লো (LL) প্রতিষ্ঠিত।';
+    description = 'Bearish Market Structure: Lower Highs (LH) and Lower Lows (LL) established.';
   } else {
     structureType = 'RANGING_EQUAL';
-    description = 'মার্কেট স্ট্রাকচার সাইডওয়েজ বা রেঞ্জিং রেজিমে রয়েছে।';
+    description = 'Market structure is currently in a sideways or ranging regime.';
   }
 
   // Break of Structure (BOS)
   if (lastCandle.close > lastSH.price) {
     breakOfStructure = 'BULLISH_BOS';
     scoreImpact += 16;
-    description += ' ব্রেক অব স্ট্রাকচার (Bullish BOS): রেসিস্টেন্স পিভট হাই ভেঙে আপসাইড মোমেন্টাম!';
+    description += ' Break of Structure (Bullish BOS): Upside momentum above resistance pivot high!';
   } else if (lastCandle.close < lastSL.price) {
     breakOfStructure = 'BEARISH_BOS';
     scoreImpact -= 16;
-    description += ' ব্রেক অব স্ট্রাকচার (Bearish BOS): সাপোর্ট পিভট লো ভেঙে ডাউনসাইড মোমেন্টাম!';
+    description += ' Break of Structure (Bearish BOS): Downside momentum below support pivot low!';
   }
 
   // Change of Character (CHoCH)
   if (structureType === 'BEARISH_LH_LL' && lastCandle.close > lastSH.price) {
     changeOfCharacter = 'BULLISH_CHOCH';
     scoreImpact += 18;
-    description = 'চেঞ্জ অব ক্যারেক্টার (Bullish CHoCH): বিয়ারিশ ট্রেন্ড ভেঙে শক্তিশালী আপট্রেন্ড রিভার্সাল!';
+    description = 'Change of Character (Bullish CHoCH): Strong uptrend reversal breaking bearish structure!';
   } else if (structureType === 'BULLISH_HH_HL' && lastCandle.close < lastSL.price) {
     changeOfCharacter = 'BEARISH_CHOCH';
     scoreImpact -= 18;
-    description = 'চেঞ্জ অব ক্যারেক্টার (Bearish CHoCH): বুলিশ ট্রেন্ড ভেঙে তীব্র ডাউনট্রেন্ড রিভার্সাল!';
+    description = 'Change of Character (Bearish CHoCH): Sharp downtrend reversal breaking bullish structure!';
   }
 
   return {
@@ -975,7 +975,7 @@ export function analyzePriceAction(
   const candleRange = Math.max(0.00002, currentCandle.high - currentCandle.low);
 
   let patternName = isUp ? 'Bullish Running Candle' : isDown ? 'Bearish Running Candle' : 'Neutral Doji Candle';
-  let description = isUp ? 'বায়ারদের স্বাভাবিক ক্রয় প্রেশার' : isDown ? 'সেলারদের স্বাভাবিক বিক্রয় প্রেশার' : 'মার্কেট ব্যালেন্সড ও নিরপেক্ষ';
+  let description = isUp ? 'Steady buying pressure from bulls' : isDown ? 'Steady selling pressure from bears' : 'Balanced and neutral market';
   let wickRejection: 'BULLISH_LOWER_WICK' | 'BEARISH_UPPER_WICK' | 'NEUTRAL' = 'NEUTRAL';
   let isPullback = false;
   let isFakeout = false;
@@ -984,12 +984,12 @@ export function analyzePriceAction(
   // Pin Bar / Hammer & Shooting Star Rejection
   if (lowerWick >= candleRange * 0.45 && lowerWick > upperWick * 1.5) {
     patternName = 'Bullish Pin Bar / Hammer (Lower Wick Absorption)';
-    description = 'শক্তিশালী লোয়ার উইক অ্যাবজরপশন—বায়াররা প্রাইজ নিচ থেকে তীব্রভাবে পুশ আপ করেছে।';
+    description = 'Strong lower wick absorption — buyers aggressively pushed price upward from lows.';
     wickRejection = 'BULLISH_LOWER_WICK';
     scoreImpact = 20;
   } else if (upperWick >= candleRange * 0.45 && upperWick > lowerWick * 1.5) {
     patternName = 'Bearish Shooting Star (Upper Wick Rejection)';
-    description = 'তীব্র আপার উইক রিজেকশন—সেলাররা প্রাইজ উপর থেকে নামিয়ে দিয়েছে।';
+    description = 'Sharp upper wick rejection — sellers drove price down from highs.';
     wickRejection = 'BEARISH_UPPER_WICK';
     scoreImpact = -20;
   }
@@ -1002,11 +1002,11 @@ export function analyzePriceAction(
 
     if (isUp && isPrevDown && currentCandle.close > prevCandle.open && bodySize > prevBody) {
       patternName = 'Bullish Engulfing Pattern';
-      description = 'বায়ারদের বুলিশ এনগালফিং ফর্মেশন—শক্তিশালী আপট্রেন্ড ধারাবাহিকতা।';
+      description = 'Bullish engulfing formation — strong upward continuation pressure.';
       scoreImpact = 18;
     } else if (isDown && isPrevUp && currentCandle.close < prevCandle.open && bodySize > prevBody) {
       patternName = 'Bearish Engulfing Pattern';
-      description = 'সেলারদের বিয়ারিশ এনগালফিং ফর্মেশন—শক্তিশালী ডাউনট্রেন্ড ধারাবাহিকতা।';
+      description = 'Bearish engulfing formation — strong downward continuation pressure.';
       scoreImpact = -18;
     }
 
@@ -1017,12 +1017,12 @@ export function analyzePriceAction(
 
       if (isUptrend && prevCandle.close < prevCandle.open && (currentCandle.low <= ema9 || currentCandle.low <= ema21) && isUp) {
         patternName = 'Bullish Dynamic Support Pullback & Bounce';
-        description = 'ইএমএ ডাইনামিক সাপোর্টে নিখুঁত পুলব্যাক সম্পন্ন করে আপট্রেন্ড পুনরুজ্জীবিত।';
+        description = 'Clean pullback to dynamic EMA support resuming the uptrend.';
         isPullback = true;
         scoreImpact += 18;
       } else if (isDowntrend && prevCandle.close > prevCandle.open && (currentCandle.high >= ema9 || currentCandle.high >= ema21) && isDown) {
         patternName = 'Bearish Dynamic Resistance Pullback & Rejection';
-        description = 'ইএমএ ডাইনামিক রেজিস্টেন্সে রিট্রেসমেন্ট সম্পন্ন করে ডাউনট্রেন্ড অব্যাহত।';
+        description = 'Retracement to dynamic EMA resistance continuing the downtrend.';
         isPullback = true;
         scoreImpact -= 18;
       }
@@ -1033,12 +1033,12 @@ export function analyzePriceAction(
   if (sr) {
     if (currentCandle.low < sr.support && currentCandle.close > sr.support && lowerWick >= bodySize) {
       patternName = 'Bullish Liquidity Sweep (Bear Trap Fakeout)';
-      description = 'সাপোর্ট লেভেলে বিয়ার ট্র্যাপ ফেকআউট শেষ করে বায়ারদের দ্রুত রিকভারি!';
+      description = 'Bear trap liquidity sweep at support followed by rapid buyer recovery!';
       isFakeout = true;
       scoreImpact = 20;
     } else if (currentCandle.high > sr.resistance && currentCandle.close < sr.resistance && upperWick >= bodySize) {
       patternName = 'Bearish Liquidity Sweep (Bull Trap Fakeout)';
-      description = 'রেজিস্টেন্স লেভেলে বুল ট্র্যাপ ফেকআউট শেষ করে সেলারদের আগ্রাসী পতন!';
+      description = 'Bull trap liquidity sweep at resistance followed by aggressive selling!';
       isFakeout = true;
       scoreImpact = -20;
     }
@@ -1067,7 +1067,7 @@ export function detectMomentumDivergence(
   macdHistSeries: number[]
 ): DivergenceInfo {
   if (candles.length < 15 || rsiSeries.length < 15) {
-    return { type: 'NONE', scoreImpact: 0, description: 'কোনো ডাইভারজেন্স পরিলক্ষিত হয়নি।' };
+    return { type: 'NONE', scoreImpact: 0, description: 'No divergence detected.' };
   }
 
   const n = candles.length;
@@ -1094,7 +1094,7 @@ export function detectMomentumDivergence(
       return {
         type: 'REGULAR_BULLISH',
         scoreImpact: 18,
-        description: 'রেগুলার বুলিশ ডাইভারজেন্স (প্রাইস লোয়ার লো কিন্তু আরএসআই হায়ার লো)—শক্তিশালী আপসাইড রিভার্সাল!',
+        description: 'Regular Bullish Divergence (Price Lower Low vs. RSI Higher Low) — strong upside reversal signal!',
       };
     }
     const priceHL = candles[pTrough1].low > candles[pTrough2].low;
@@ -1103,7 +1103,7 @@ export function detectMomentumDivergence(
       return {
         type: 'HIDDEN_BULLISH',
         scoreImpact: 14,
-        description: 'হিডেন বুলিশ ডাইভারজেন্স—আপট্রেন্ড ধারাবাহিকতা নিশ্চিত।',
+        description: 'Hidden Bullish Divergence — confirms uptrend continuation.',
       };
     }
   }
@@ -1115,7 +1115,7 @@ export function detectMomentumDivergence(
       return {
         type: 'REGULAR_BEARISH',
         scoreImpact: -18,
-        description: 'রেগুলার বিয়ারিশ ডাইভারজেন্স (প্রাইস হায়ার হাই কিন্তু আরএসআই লোয়ার হাই)—তীব্র ডাউনসাইড রিভার্সাল!',
+        description: 'Regular Bearish Divergence (Price Higher High vs. RSI Lower High) — sharp downside reversal signal!',
       };
     }
     const priceLH = candles[pPeak1].high < candles[pPeak2].high;
@@ -1124,12 +1124,12 @@ export function detectMomentumDivergence(
       return {
         type: 'HIDDEN_BEARISH',
         scoreImpact: -14,
-        description: 'হিডেন বিয়ারিশ ডাইভারজেন্স—ডাউনট্রেন্ড ধারাবাহিকতা নিশ্চিত।',
+        description: 'Hidden Bearish Divergence — confirms downtrend continuation.',
       };
     }
   }
 
-  return { type: 'NONE', scoreImpact: 0, description: 'কোনো সক্রিয় ডাইভারজেন্স নেই।' };
+  return { type: 'NONE', scoreImpact: 0, description: 'No active divergence.' };
 }
 
 // -------------------------------------------------------------
@@ -1287,8 +1287,8 @@ export function analyzeTimeframePricePath(
   const tfLabel = timeframeSec >= 60 ? `${timeframeSec / 60}M` : `${timeframeSec}S`;
   const description =
     pathDirection === 'UP'
-      ? `টাইমফ্রেম ${tfLabel}: এন্ট্রি প্রাইস (${entryPrice.toFixed(5)}) থেকে এক্সপায়ারি পর্যন্ত প্রাইজ পাথ আপসাইডে সমাপ্তির সম্ভাবনা ${(callPathProbability * 100).toFixed(1)}% (পুলব্যাক রিস্ক: ${midPathPullbackRisk}, রিকভারি: ${recoveryCapacity})`
-      : `টাইমফ্রেম ${tfLabel}: এন্ট্রি প্রাইস (${entryPrice.toFixed(5)}) থেকে এক্সপায়ারি পর্যন্ত প্রাইজ পাথ ডাউনসাইডে সমাপ্তির সম্ভাবনা ${(putPathProbability * 100).toFixed(1)}% (পুলব্যাক রিস্ক: ${midPathPullbackRisk}, রিকভারি: ${recoveryCapacity})`;
+      ? `Timeframe ${tfLabel}: ${(callPathProbability * 100).toFixed(1)}% probability of upside close above entry (${entryPrice.toFixed(5)}) at expiry (Pullback Risk: ${midPathPullbackRisk}, Recovery: ${recoveryCapacity})`
+      : `Timeframe ${tfLabel}: ${(putPathProbability * 100).toFixed(1)}% probability of downside close below entry (${entryPrice.toFixed(5)}) at expiry (Pullback Risk: ${midPathPullbackRisk}, Recovery: ${recoveryCapacity})`;
 
   return {
     entryPrice,
@@ -1320,7 +1320,7 @@ export function analyzeMultiTimeframeContext(
       isAlignedWithMicro: true,
       isConflicting: false,
       scoreImpact: 0,
-      description: 'পর্যাপ্ত ডাটা না থাকায় টাইমফ্রেম নিউট্রাল।',
+      description: 'Timeframe neutral due to insufficient candle history.',
     };
   }
 
@@ -1366,12 +1366,12 @@ export function analyzeMultiTimeframeContext(
 
   if (isAlignedWithMicro && htfTrend !== 'NEUTRAL') {
     scoreImpact = htfTrend === 'BULLISH' ? 12 : -12;
-    description = `হায়ার টাইমফ্রেম (${htfTrend}) এবং মাইক্রো টাইমফ্রেমের দিক সম্পূর্ণ সমন্বিত (Aligned)!`;
+    description = `Higher Timeframe (${htfTrend}) and Micro Timeframe directions are aligned!`;
   } else if (isConflicting) {
     scoreImpact = isMicroUp ? -14 : 14;
-    description = `সতর্কতা: মাইক্রো ট্রেন্ডের সাথে হায়ার টাইমফ্রেম (${htfTrend}) বিপরীতমুখী (Conflicting Timeframe)।`;
+    description = `Caution: Higher Timeframe (${htfTrend}) conflicts with micro trend direction.`;
   } else {
-    description = 'হায়ার টাইমফ্রেম নিউট্রাল রেঞ্জে রয়েছে।';
+    description = 'Higher Timeframe is in a neutral range.';
   }
 
   return {
@@ -1497,7 +1497,7 @@ export function evaluateMarketData(
     regime: 'CONSOLIDATING_SQUEEZE',
     volatilityCondition: 'DEAD_FLAT_CHOP',
     pricePathSummary: 'No tick stream to evaluate forward price path',
-    dominantReason: 'রিয়েল মার্কেট ডাটা বা লাইভ টিক পাওয়া যায়নি (NO SIGNAL)',
+    dominantReason: 'Real market data or live ticks unavailable (NO SIGNAL)',
   };
 
   // IF ZERO GENUINE DATA AVAILABLE: Return STRICT NO SIGNAL per user instruction
@@ -1509,7 +1509,7 @@ export function evaluateMarketData(
       confluenceScore: 0,
       accuracyEstimate: '0.0%',
       pattern: 'Data Unavailable (Preserve Capital)',
-      reason: 'পর্যাপ্ত লাইভ মার্কেট ডাটা বা রিয়েল টিক স্ট্রিম না থাকায় সিগন্যাল স্থগিত (NO SIGNAL)।',
+      reason: 'Signal paused due to insufficient live market data or real tick stream (NO SIGNAL).',
       trendLabel: 'NO SIGNAL ⏸',
       indicators: emptyMetrics,
       auditLog: emptyLog,
@@ -1529,7 +1529,7 @@ export function evaluateMarketData(
       confluenceScore: 0,
       accuracyEstimate: '0.0%',
       pattern: 'Data Unavailable (No Live Price)',
-      reason: 'লাইভ প্রাইজ বা ক্যান্ডেল ক্লোজ শনাক্ত করা যায়নি (NO SIGNAL)।',
+      reason: 'Live price or candle close could not be detected (NO SIGNAL).',
       trendLabel: 'NO SIGNAL ⏸',
       indicators: emptyMetrics,
       auditLog: emptyLog,
@@ -2310,10 +2310,10 @@ export function evaluateMarketData(
   const trendStr = isCall === true ? 'BULLISH MOMENTUM ↗' : isCall === false ? 'BEARISH MOMENTUM ↘' : 'NEUTRAL ⏸';
   const durLabel = timeframeSec >= 60 ? `${timeframeSec / 60}M` : `${timeframeSec}S`;
   const reasonStr = isCall === true
-    ? `টাইমফ্রেম ${durLabel}: রানিং ক্যান্ডেল বুলিশ মোমেন্টাম ও বায়ার প্রেশারে ঊর্ধ্বমুখী। ট্রেড শেষ হওয়া পর্যন্ত (${durLabel}) ক্যান্ডেল আপসাইডে (CALL / UP ↑) সমাপ্তির পূর্বাভাস নিশ্চিত!`
+    ? `Timeframe ${durLabel}: Running candle shows bullish momentum and buyer pressure. Projected CALL / UP (↑) close at ${durLabel} expiry.`
     : isCall === false
-    ? `টাইমফ্রেম ${durLabel}: রানিং ক্যান্ডেল বিয়ারিশ মোমেন্টাম ও সেলার প্রেশারে নিম্নমুখী। ট্রেড শেষ হওয়া পর্যন্ত (${durLabel}) ক্যান্ডেল ডাউনসাইডে (PUT / DOWN ↓) সমাপ্তির পূর্বাভাস নিশ্চিত!`
-    : `পর্যাপ্ত ডিরেকশনাল গ্রেডিয়েন্ট বা রিয়েল মার্কেট কনফ্লুয়েন্স না থাকায় সিগন্যাল স্থগিত (NO SIGNAL)।`;
+    ? `Timeframe ${durLabel}: Running candle shows bearish momentum and seller pressure. Projected PUT / DOWN (↓) close at ${durLabel} expiry.`
+    : `Signal paused due to insufficient directional gradient or real market confluence (NO SIGNAL).`;
 
   const auditLog: FactorAuditLog = {
     direction: isCall === true ? 'UP' : isCall === false ? 'DOWN' : 'NO_SIGNAL',

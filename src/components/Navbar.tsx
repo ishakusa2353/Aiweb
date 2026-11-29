@@ -49,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
               </div>
               <p className="text-[10px] text-cyan-200/70 hidden lg:block font-medium">
-                লাইসেন্স কি ম্যানেজার ও অটো-এক্সপায়ার সিস্টেম
+                License Key Manager & Auto-Expiry System
               </p>
             </div>
           </div>
@@ -66,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>কি ম্যানেজমেন্ট ({supabaseStatus.keyCount})</span>
+              <span>Key Management ({supabaseStatus.keyCount})</span>
             </button>
 
             <button
@@ -79,7 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Zap className="w-3.5 h-3.5 text-amber-300" />
-              <span>বট প্রিভিউ</span>
+              <span>Bot Preview</span>
             </button>
 
             <button
@@ -92,7 +92,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Code2 className="w-3.5 h-3.5 text-emerald-300" />
-              <span>বুকমার্কলেট ও গিটহাব কোড</span>
+              <span>Bookmarklet & GitHub Code</span>
             </button>
           </nav>
 
@@ -101,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="toggle-sound-btn"
               onClick={() => setSoundEnabled(!soundEnabled)}
-              title={soundEnabled ? 'সাউন্ড অন' : 'সাউন্ড অফ'}
+              title={soundEnabled ? 'Sound On' : 'Sound Off'}
               className="p-2.5 rounded-2xl bg-gradient-to-b from-[#182352]/90 to-[#0d1433]/95 border-t border-t-cyan-300/40 border-b border-b-black/90 text-cyan-300 hover:text-white shadow-[0_4px_10px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.2)] transition active:translate-y-0.5 cursor-pointer"
             >
               {soundEnabled ? <Volume2 className="w-4 h-4 filter drop-shadow-[0_0_4px_#00E5FF]" /> : <VolumeX className="w-4 h-4 text-gray-400" />}
@@ -110,17 +110,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="btn-change-password"
               onClick={onOpenChangePassword}
-              title="এডমিন পাসওয়ার্ড পরিবর্তন করুন"
+              title="Change Admin Password"
               className="px-3 py-2 rounded-2xl bg-gradient-to-b from-[#182352]/90 to-[#0d1433]/95 border-t border-t-cyan-300/40 border-b border-b-black/90 text-gray-200 hover:text-white text-xs font-black flex items-center gap-1.5 shadow-[0_4px_10px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.2)] transition active:translate-y-0.5 cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">পাসওয়ার্ড</span>
+              <span className="hidden sm:inline">Password</span>
             </button>
 
             <button
               id="btn-logout"
               onClick={onLogout}
-              title="লগআউট করুন"
+              title="Logout"
               className="p-2.5 rounded-2xl bg-gradient-to-b from-rose-500/25 to-rose-950/85 border-t border-t-rose-400/50 border-b border-b-black/90 text-rose-300 hover:text-white shadow-[0_4px_10px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.3)] transition active:translate-y-0.5 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />

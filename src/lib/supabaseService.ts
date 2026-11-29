@@ -58,7 +58,7 @@ export const supabaseService = {
   async adminLogin(password: string): Promise<{ success: boolean; error?: string }> {
     const cleanPass = password.trim();
     if (!cleanPass) {
-      return { success: false, error: 'পাসওয়ার্ড প্রদান করুন!' };
+      return { success: false, error: 'Please enter the admin password!' };
     }
 
     try {
@@ -74,10 +74,10 @@ export const supabaseService = {
           localStorage.setItem('ishak_admin_auth', 'authenticated');
           return { success: true };
         }
-        return { success: false, error: data.error || 'ভুল এডমিন পাসওয়ার্ড!' };
+        return { success: false, error: data.error || 'Incorrect admin password!' };
       } else {
         const errData = await resp.json().catch(() => ({}));
-        return { success: false, error: errData.error || 'ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।' };
+        return { success: false, error: errData.error || 'Incorrect admin password! Please enter the valid password.' };
       }
     } catch {
       // network fallback below
@@ -102,7 +102,7 @@ export const supabaseService = {
       }
     }
 
-    return { success: false, error: 'ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।' };
+    return { success: false, error: 'Incorrect admin password! Please enter the valid password.' };
   },
 
   // 2. CHANGE ADMIN PASSWORD
@@ -111,7 +111,7 @@ export const supabaseService = {
     const cleanNew = newPassword.trim();
 
     if (!cleanNew) {
-      return { success: false, error: 'নতুন পাসওয়ার্ড খালি রাখা যাবে না।' };
+      return { success: false, error: 'New password cannot be empty.' };
     }
 
     try {
@@ -153,7 +153,7 @@ export const supabaseService = {
 
         const current = data?.note ? data.note.trim() : null;
         if (current && cleanOld !== current) {
-          return { success: false, error: 'বর্তমান পাসওয়ার্ডটি সঠিক নয়!' };
+          return { success: false, error: 'Current password is incorrect!' };
         }
 
         const { error: upsertErr } = await supabase.from('ishak_licenses').upsert({
@@ -166,15 +166,15 @@ export const supabaseService = {
         }, { onConflict: 'key' });
 
         if (upsertErr) {
-          return { success: false, error: 'পাসওয়ার্ড আপডেটে সমস্যা: ' + upsertErr.message };
+          return { success: false, error: 'Failed to update password: ' + upsertErr.message };
         }
         return { success: true };
       } catch (err: any) {
-        return { success: false, error: err.message || 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে।' };
+        return { success: false, error: err.message || 'Failed to change password.' };
       }
     }
 
-    return { success: false, error: 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে।' };
+    return { success: false, error: 'Failed to change password.' };
   },
 
   // 3. GET ALL LICENSES (Server-First with Supabase Fallback)
@@ -572,6 +572,7 @@ export const supabaseService = {
     deviceId?: string
   ): Promise<{
     valid: boolean;
+    code?: string;
     reason?: string;
     exp?: number | null;
     duration?: string;
@@ -581,7 +582,7 @@ export const supabaseService = {
   }> {
     const key = (keyToTest || '').trim().toUpperCase();
     if (!key) {
-      return { valid: false, reason: 'অনুগ্রহ করে একটি VIP লাইসেন্স কি দিন।' };
+      return { valid: false, reason: 'Please enter a valid VIP License Key.' };
     }
 
     // Try server API first
@@ -611,11 +612,35 @@ export const supabaseService = {
           .maybeSingle();
 
         if (error || !row) {
-          return { valid: false, reason: '❌ এই VIP লাইসেন্স কি ডাটাবেসে পাওয়া যায়নি! @IshakVhai এ যোগাযোগ করুন।' };
+          return { valid: false, reason: '❌ This VIP license key was not found in the database! Contact @IshakVhai for assistance.' };
         }
 
         if (row.active === false) {
-          return { valid: false, reason: '⛔ এই লাইসেন্সটি এডমিন দ্বারা ব্লক করা হয়েছে!' };
+          return { valid: false, reason: '⛔ This license has been blocked by the administrator!' };
+        }
+
+        const inputTid = (traderId || '').trim();
+        const expectedTid = row.trader_id ? String(row.trader_id).trim() : '';
+        if (!inputTid) {
+          return {
+            valid: false,
+            code: 'TRADER_UID_REQUIRED',
+            reason: '🔒 Trader UID was not detected from your broker account. Please ensure you are logged into your broker account and try again.',
+          };
+        }
+        if (!expectedTid) {
+          return {
+            valid: false,
+            code: 'TRADER_UID_UNBOUND',
+            reason: `🔒 Access denied! This license key is not assigned to any Trader UID. Create a license bound to Trader UID (${inputTid}) in the Admin Panel.`,
+          };
+        }
+        if (expectedTid !== inputTid) {
+          return {
+            valid: false,
+            code: 'TRADER_UID_MISMATCH',
+            reason: `🔒 Trader UID mismatch! Detected Account UID: ${inputTid} | Authorized License UID: ${expectedTid}`,
+          };
         }
 
         const myDeviceId = deviceId || '';
@@ -640,28 +665,11 @@ export const supabaseService = {
           const alreadyRegistered = registeredDevices.includes(myDeviceId);
           if (!alreadyRegistered) {
             if (!isUnlimited && registeredDevices.length >= devLimit) {
-              return { valid: false, reason: `🔒 ডিভাইস লিমিট শেষ! এই লাইসেন্সটি সর্বোচ্চ ${devLimit} টি ডিভাইসের জন্য অনুমোদিত।` };
+              return { valid: false, reason: `🔒 Device limit exceeded! This license is authorized for up to ${devLimit} device(s).` };
             }
             registeredDevices.push(myDeviceId);
             updates.device_id = registeredDevices.join(',');
             needPatch = true;
-          }
-        }
-
-        const inputTid = (traderId || '').trim();
-        if (row.trader_id && String(row.trader_id).trim() !== '') {
-          const expectedTid = String(row.trader_id).trim();
-          if (!inputTid) {
-            return {
-              valid: false,
-              reason: `🔒 এই লাইসেন্সটি Trader UID (${expectedTid}) এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি।`,
-            };
-          }
-          if (expectedTid !== inputTid) {
-            return {
-              valid: false,
-              reason: `🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ${inputTid} | অনুমোদিত UID: ${expectedTid}`,
-            };
           }
         }
 
@@ -686,7 +694,7 @@ export const supabaseService = {
         if (exp && now > exp) {
           return {
             valid: false,
-            reason: '⏳ এই লাইসেন্সের মেয়াদ শেষ হয়ে গেছে! রিনিউ করতে @IshakVhai এ যোগাযোগ করুন।',
+            reason: '⏳ This license key has expired! Contact @IshakVhai to renew.',
           };
         }
 
@@ -705,14 +713,14 @@ export const supabaseService = {
       } catch (err: any) {
         return {
           valid: false,
-          reason: '❌ লাইভ ডাটাবেস সংযোগে সমস্যা: ' + (err.message || 'Network error'),
+          reason: '❌ Live database connection issue: ' + (err.message || 'Network error'),
         };
       }
     }
 
     return {
       valid: false,
-      reason: '❌ লাইসেন্স যাচাই করা যায়নি।',
+      reason: '❌ Could not verify license.',
     };
   },
 

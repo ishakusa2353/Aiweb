@@ -2,7 +2,7 @@ import { MarketCategory } from '../types';
 
 export const QUOTEX_MARKETS: MarketCategory[] = [
   {
-    category: 'QUOTEX OTC CURRENCIES (২৪/৭)',
+    category: 'QUOTEX OTC CURRENCIES (24/7)',
     items: [
       'AUD/CAD (OTC)',
       'AUD/CHF (OTC)',
@@ -51,7 +51,7 @@ export const QUOTEX_MARKETS: MarketCategory[] = [
     ]
   },
   {
-    category: 'QUOTEX REAL FOREX (লাইভ মার্কেট)',
+    category: 'QUOTEX REAL FOREX (LIVE MARKET)',
     items: [
       'EUR/USD',
       'GBP/USD',

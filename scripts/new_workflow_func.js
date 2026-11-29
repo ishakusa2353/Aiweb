@@ -12,7 +12,7 @@
       }
 
       if (local.exp && Date.now() >= local.exp) {
-        terminateExpiredBot('আপনার VIP লাইসেন্সের মেয়াদ শেষ হয়ে গেছে!');
+        terminateExpiredBot('Your VIP license has expired!');
         return;
       }
 

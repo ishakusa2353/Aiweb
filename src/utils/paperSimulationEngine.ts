@@ -140,7 +140,7 @@ export function simulateTimeframe(
         biasRatio: 'N/A (Insufficient Data)',
       },
       hasAdequateResolution: false,
-      resolutionStatus: 'INSUFFICIENT RESOLUTION: কমপক্ষে ৬০টি পূর্ণাঙ্গ ক্যান্ডেল ডেটা প্রয়োজন।',
+      resolutionStatus: 'INSUFFICIENT RESOLUTION: At least 60 complete candle bars are required.',
       avgConfluenceScore: 0,
       marketRegimeBreakdown: { trendingBullish: 0, trendingBearish: 0, ranging: 0, volatile: 0 },
     };
@@ -264,7 +264,7 @@ export function simulateTimeframe(
       biasRatio,
     },
     hasAdequateResolution: true,
-    resolutionStatus: `VALIDATED: ${simulationsCount} টি উইন্ডোতে পূর্ণাঙ্গ হাই-রেজোলিউশন ডেটা যাচাইকৃত।`,
+    resolutionStatus: `VALIDATED: Full high-resolution data verified across ${simulationsCount} windows.`,
     avgConfluenceScore,
     marketRegimeBreakdown: regimes,
   };
@@ -276,11 +276,11 @@ export function simulateTimeframe(
  */
 export function runCompleteMultiTimeframeSimulation(): SimulationReport {
   const configs = [
-    { sec: 5, label: '5 সেকেন্ড (5s)' },
-    { sec: 10, label: '10 সেকেন্ড (10s)' },
-    { sec: 15, label: '15 সেকেন্ড (15s)' },
-    { sec: 30, label: '30 সেকেন্ড (30s)' },
-    { sec: 60, label: '1 মিনিট (1M)' },
+    { sec: 5, label: '5 Seconds (5s)' },
+    { sec: 10, label: '10 Seconds (10s)' },
+    { sec: 15, label: '15 Seconds (15s)' },
+    { sec: 30, label: '30 Seconds (30s)' },
+    { sec: 60, label: '1 Minute (1M)' },
   ];
 
   const results: TimeframeSimulationResult[] = configs.map((c) =>
@@ -296,10 +296,10 @@ export function runCompleteMultiTimeframeSimulation(): SimulationReport {
   }
 
   const comparativeAnalysis = `
-তুলনামূলক পারফরম্যান্স বিশ্লেষণ:
-• ১ মিনিট (1M) এবং ৩০ সেকেন্ড (30s) টাইমফ্রেমে ম্যাক্রো ট্রেন্ড কনফ্লুয়েন্স (EMA, MACD এবং S/R) সবচেয়ে কার্যকরভাবে বজায় থাকে।
-• দ্রুত টাইমফ্রেমে (৫s, ১০s, ১৫s) মাইক্রো-স্পাইক ও নয়েজের কারণে সিগন্যাল কোয়ালিটি ফিল্টার বেশি সিগন্যাল ছাঁটাই (No-Signal) করে ক্যাপিটাল প্রটেক্ট করে।
-• সামগ্রিক হিস্টোরিকাল ব্যাকটেস্টিংয়ে '${best.timeframe}' সর্বোচ্চ স্থিতিশীল উইন রেট (${best.historicalWinRate}%) প্রদর্শন করেছে (মোট ট্রেড স্যাম্পল: ${best.sampleSize})।
+Comparative Performance Analysis:
+• 1 Minute (1M) and 30 Seconds (30s) timeframes preserve macro trend confluence (EMA, MACD & S/R) most effectively.
+• On faster timeframes (5s, 10s, 15s), the Signal Quality Filter filters out noisy micro-spikes (No-Signal) to protect capital.
+• Across overall historical backtesting, '${best.timeframe}' demonstrated the highest stable win rate (${best.historicalWinRate}%) across ${best.sampleSize} executed trade samples.
 `;
 
   return {
@@ -308,10 +308,10 @@ export function runCompleteMultiTimeframeSimulation(): SimulationReport {
     bestPerformingTimeframe: best.timeframe,
     comparativeAnalysis: comparativeAnalysis.trim(),
     methodologyNotes: [
-      'জিরো Look-Ahead Bias: ক্যান্ডেল [t] এর ক্লোজে সিগন্যাল গ্রহণ করে ক্যান্ডেল [t+1] এ ফলাফল যাচাই।',
-      'জিরো Math.random(): সম্পূর্ণরূপে ডিটারমিনিস্টিক টেকনিক্যাল কনফ্লুয়েন্স অ্যালগরিদম দ্বারা পরিচালিত।',
-      'সিগন্যাল কোয়ালিটি ফিল্টার: সাইডওয়েজ বা কনফ্লিক্টিং মার্কেটে ঝুঁকিপূর্ণ ট্রেড রোধে নো-সিগন্যাল (No-Signal) কার্যকর।',
-      'কোনো ফিক্সড বা গ্যারান্টিযুক্ত লাভের দাবি করা হচ্ছে না—এটি ব্যাকটেস্টেড ও পেপার সিমুলেশন ডাটা।',
+      'Zero Look-Ahead Bias: Signals are triggered at candle [t] close and strictly verified at candle [t+1].',
+      'Zero Math.random(): Operated entirely by deterministic technical confluence algorithms.',
+      'Signal Quality Filter: Enforces No-Signal protection during sideways or conflicting market conditions.',
+      'No fixed or guaranteed profit claims — strictly backtested and paper-simulated statistics.',
     ],
   };
 }

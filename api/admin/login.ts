@@ -17,7 +17,7 @@ export default async function handler(req: any, res: any) {
 
     // Default password check
     if (cleanPass === 'ishakdevos') {
-      return res.status(200).json({ success: true, message: 'এডমিন লগইন সফল হয়েছে।' });
+      return res.status(200).json({ success: true, message: 'Admin login successful.' });
     }
 
     // Direct Supabase password check for __ADMIN_CONFIG__
@@ -37,13 +37,13 @@ export default async function handler(req: any, res: any) {
         const data = await resp.json();
         const storedPass = data?.[0]?.note || 'ishakdevos';
         if (cleanPass === storedPass) {
-          return res.status(200).json({ success: true, message: 'এডমিন লগইন সফল হয়েছে।' });
+          return res.status(200).json({ success: true, message: 'Admin login successful.' });
         }
       }
     }
 
-    return res.status(401).json({ success: false, error: 'ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।' });
+    return res.status(401).json({ success: false, error: 'Incorrect password! Please enter the valid admin password.' });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message || 'সার্ভার ত্রুটি' });
+    return res.status(500).json({ success: false, error: err.message || 'Server error' });
   }
 }

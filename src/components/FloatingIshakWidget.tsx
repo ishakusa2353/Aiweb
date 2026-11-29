@@ -97,11 +97,47 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
 
   // Key verification state
   const [licenseInput, setLicenseInput] = useState<string>('');
+  const [detectedTraderUid, setDetectedTraderUid] = useState<string>('');
   const [verifying, setVerifying] = useState<boolean>(false);
   const [keyInputError, setKeyInputError] = useState<boolean>(false);
   const [keyInputSuccess, setKeyInputSuccess] = useState<boolean>(false);
   const [activeLicense, setActiveLicense] = useState<any>(null);
   const [modalToast, setModalToast] = useState<{ msg: string; isError: boolean } | null>(null);
+
+  const detectLiveTraderUid = (): string => {
+    try {
+      const simEl = document.getElementById('simulator-trader-uid');
+      if (simEl && simEl.textContent) {
+        const d = simEl.textContent.replace(/[^0-9]/g, '').trim();
+        if (/^\d{5,15}$/.test(d)) return d;
+      }
+      const exactEls = document.querySelectorAll('span.xHywM');
+      for (let i = 0; i < exactEls.length; i++) {
+        const txt = (exactEls[i].textContent || '').trim();
+        const m = txt.match(/(\d{5,15})/);
+        if (m && m[1]) return m[1];
+      }
+      if (typeof window !== 'undefined' && (window as any).__ISHAK_DETECTED_TRADER_UID__) {
+        const w = String((window as any).__ISHAK_DETECTED_TRADER_UID__).trim();
+        if (/^\d{5,15}$/.test(w)) return w;
+      }
+      if (typeof window !== 'undefined' && typeof (window as any).__ISHAK_SYNC_TRADER_UID__ === 'function') {
+        const synced = String((window as any).__ISHAK_SYNC_TRADER_UID__() || '').trim();
+        if (/^\d{5,15}$/.test(synced)) return synced;
+      }
+    } catch (e) {}
+    return '';
+  };
+
+  useEffect(() => {
+    const sync = () => {
+      const uid = detectLiveTraderUid();
+      if (uid) setDetectedTraderUid(uid);
+    };
+    sync();
+    const timer = setInterval(sync, 800);
+    return () => clearInterval(timer);
+  }, []);
 
   // HUD Result State with live time & investment
   const [hudResult, setHudResult] = useState<(SignalData & {
@@ -505,30 +541,40 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
 
     if (!curLicense || !curLicense.key) {
       setShowKeyModal(true);
-      showToast('বট ব্যবহারের পূর্বে আপনার VIP লাইসেন্স কি প্রবেশ করান।', true);
+      showToast('Please enter your VIP license key before using the bot.', true);
       return;
     }
 
     // Check expiration locally
     if (curLicense.exp && Date.now() >= curLicense.exp) {
       setShowKeyModal(true);
-      showToast('আপনার VIP লাইসেন্সের মেয়াদ শেষ হয়ে গেছে!', true);
+      showToast('Your VIP license has expired!', true);
       return;
     }
 
     const dur = tradeDuration || 5;
     setBadgeText(dur >= 60 ? `${dur / 60}M` : `${dur}S`);
 
-    // 🛡️ STRICT DATABASE-ONLY LIVE LICENSE VERIFICATION (Shows VERIFYING inside logo)
+    const liveTid = detectLiveTraderUid() || detectedTraderUid || '';
+    if (liveTid && liveTid !== detectedTraderUid) {
+      setDetectedTraderUid(liveTid);
+    }
+
+    // 🛡️ STRICT DATABASE-ONLY & TRADER-UID-BOUND LIVE LICENSE VERIFICATION
     setVerifying(true);
     try {
       const devId = localStorage.getItem('ISHAK_DEV_ID') || '';
-      const verifyPromise = supabaseService.verifyLicense(curLicense.key, curLicense.traderId || '', devId);
+      const verifyPromise = supabaseService.verifyLicense(curLicense.key, liveTid, devId);
       const timeoutPromise = new Promise<{ valid: boolean; reason?: string; exp?: number | null; duration?: string; tier?: string; traderId?: string }>((resolve) => {
         setTimeout(() => {
+          const uidMatches = Boolean(
+            curLicense?.traderId &&
+            liveTid &&
+            String(curLicense.traderId).trim() === String(liveTid).trim()
+          );
           resolve({
-            valid: true,
-            reason: '',
+            valid: uidMatches,
+            reason: uidMatches ? '' : 'License verification timed out or Trader UID mismatch.',
             exp: curLicense?.exp || null,
             duration: curLicense?.duration || '30d',
             tier: curLicense?.tier || 'VIP',
@@ -544,7 +590,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
           key: curLicense.key,
           exp: res.exp,
           duration: res.duration || curLicense.duration || '30d',
-          traderId: res.traderId || curLicense.traderId || '',
+          traderId: res.traderId || liveTid || '',
           tier: res.tier || curLicense.tier || 'VIP',
           active: true,
         };
@@ -555,15 +601,21 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         try { localStorage.removeItem('ISHAK_AI_LICENSE'); } catch (e) {}
         setActiveLicense(null);
         setShowKeyModal(true);
-        showToast(res?.reason || 'লাইসেন্স যাচাই ব্যর্থ হয়েছে!', true);
+        showToast(res?.reason || 'License verification failed!', true);
       }
     } catch (err: any) {
       setVerifying(false);
-      if (curLicense && (!curLicense.exp || Date.now() < curLicense.exp)) {
+      if (
+        curLicense &&
+        curLicense.traderId &&
+        liveTid &&
+        String(curLicense.traderId).trim() === String(liveTid).trim() &&
+        (!curLicense.exp || Date.now() < curLicense.exp)
+      ) {
         startScanProcess();
       } else {
         setShowKeyModal(true);
-        showToast('লাইসেন্স যাচাই করা যায়নি! ইন্টারনেট চেক করুন।', true);
+        showToast('Could not verify license! Please check your connection and Trader UID.', true);
       }
     }
   };
@@ -697,8 +749,13 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
     if (!licenseInput.trim() || licenseInput === 'WRONG LICENCES') {
       setKeyInputError(true);
       setLicenseInput('WRONG LICENCES');
-      showToast('❌ অনুগ্রহ করে সঠিক VIP লাইসেন্স কি দিন!', true);
+      showToast('❌ Please enter a valid VIP license key!', true);
       return;
+    }
+
+    const liveTid = detectLiveTraderUid() || detectedTraderUid || '';
+    if (liveTid && liveTid !== detectedTraderUid) {
+      setDetectedTraderUid(liveTid);
     }
 
     setVerifying(true);
@@ -709,7 +766,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
 
       const data = await supabaseService.verifyLicense(
         licenseInput.trim(),
-        '',
+        liveTid,
         devId
       );
       setVerifying(false);
@@ -719,7 +776,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
           key: licenseInput.trim().toUpperCase(),
           exp: data.exp,
           duration: data.duration || '30d',
-          traderId: '',
+          traderId: data.traderId || liveTid || '',
           tier: data.tier || 'VIP',
           verified: true,
         };
@@ -738,18 +795,21 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         }, 1200);
       } else {
         const rawReason = data.reason || '';
-        const isWrong = !rawReason || rawReason.includes('পাওয়া যায়নি') || rawReason.includes('not found') || rawReason.includes('Invalid') || rawReason.includes('WRONG') || rawReason.includes('যাচাই করা যায়নি');
+        const isUidIssue = data.code === 'TRADER_UID_REQUIRED' || data.code === 'TRADER_UID_UNBOUND' || data.code === 'TRADER_UID_MISMATCH' || /Trader UID/i.test(rawReason);
+        const isWrong = !isUidIssue && (!rawReason || rawReason.includes('not found') || rawReason.includes('Invalid') || rawReason.includes('WRONG'));
         setKeyInputError(true);
         setKeyInputSuccess(false);
-        setLicenseInput('WRONG LICENCES');
-        showToast(isWrong ? '❌ WRONG LICENCES! (ভুল লাইসেন্স কি!)' : rawReason, true);
+        if (!isUidIssue) {
+          setLicenseInput('WRONG LICENCES');
+        }
+        showToast(isWrong ? '❌ WRONG LICENCE KEY!' : rawReason, true);
       }
     } catch (err: any) {
       setVerifying(false);
       setKeyInputError(true);
       setKeyInputSuccess(false);
       setLicenseInput('WRONG LICENCES');
-      showToast('❌ WRONG LICENCES! ডাটাবেসে পাওয়া যায়নি।', true);
+      showToast('❌ WRONG LICENCE KEY! Not found in database.', true);
     }
   };
 
@@ -1095,7 +1155,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
                         if (txt) {
                           setLicenseInput(txt.trim());
                           setKeyInputError(false);
-                          showToast('📋 কি পেস্ট করা হয়েছে!', false);
+                          showToast('📋 Key pasted from clipboard!', false);
                         }
                       } catch (e) {}
                     }}
@@ -1120,6 +1180,35 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
                       : 'border-cyan-400/50 bg-[#070b22] text-cyan-300 focus:border-cyan-300'
                   }`}
                 />
+              </div>
+
+              <div className="p-3 rounded-2xl bg-[#090e28]/95 border border-amber-400/30">
+                <div className="flex items-center justify-between text-[10px] mb-2 font-bold">
+                  <span className="text-amber-300 font-mono tracking-wide">[TRADER UID]:</span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[9px] font-mono font-extrabold border ${
+                      detectedTraderUid
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                        : 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                    }`}
+                  >
+                    {detectedTraderUid ? '🔒 AUTO-DETECTED' : 'SCANNING PROFILE...'}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  tabIndex={-1}
+                  value={detectedTraderUid ? `UID: ${detectedTraderUid}` : ''}
+                  placeholder="DETECTING TRADER UID..."
+                  className="w-full px-3 py-2 rounded-xl border border-amber-400/40 bg-[#05091b] text-emerald-300 font-mono font-black text-xs tracking-widest text-center outline-none pointer-events-none select-none cursor-not-allowed"
+                />
+                <p className="mt-1.5 text-[9px] text-center text-gray-400">
+                  {detectedTraderUid
+                    ? '✅ Auto-detected from broker account (locked & non-editable)'
+                    : '🔍 Auto-detecting Trader UID in background...'}
+                </p>
               </div>
 
               {activeLicense && activeLicense.exp && (

@@ -15,7 +15,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password.trim()) {
-      setError('অনুগ্রহ করে এডমিন পাসওয়ার্ড প্রদান করুন!');
+      setError('Please enter the admin password!');
       return;
     }
 
@@ -27,10 +27,10 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
       if (result.success) {
         onLoginSuccess('authenticated');
       } else {
-        setError(result.error || 'ভুল এডমিন পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।');
+        setError(result.error || 'Incorrect admin password! Please enter the valid password.');
       }
     } catch (err: any) {
-      setError('পাসওয়ার্ড যাচাই করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+      setError('Failed to verify password. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -68,7 +68,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
               TRADEPILOT CLOUD
             </h2>
             <p className="text-xs text-gray-400 mt-1">
-              এডমিন প্যানেলে প্রবেশ করতে আপনার নিরাপত্তা পাসওয়ার্ড লিখুন
+              Enter your security password to access the admin panel
             </p>
           </div>
         </div>
@@ -87,11 +87,11 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-gray-300 flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-cyan-400" />
-                <span>এডমিন পাসওয়ার্ড:</span>
+                <span>Admin Password:</span>
               </label>
               <span className="text-[11px] text-gray-500 font-mono flex items-center gap-1">
                 <Lock className="w-3 h-3 text-cyan-400" />
-                <span>সুরক্ষিত</span>
+                <span>Protected</span>
               </span>
             </div>
 
@@ -101,7 +101,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="এখানে এডমিন পাসওয়ার্ড লিখুন..."
+                placeholder="Enter admin password..."
                 autoFocus
                 className="w-full px-4 py-3 pr-11 rounded-2xl bg-black/60 border border-cyan-500/40 text-white placeholder-gray-500 text-sm font-mono tracking-wider outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/30 transition shadow-inner"
               />
@@ -125,7 +125,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
               <div className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin" />
             ) : (
               <>
-                <span>প্যানেলে প্রবেশ করুন</span>
+                <span>Enter Admin Panel</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
@@ -138,7 +138,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onLoginSuccess
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>256-Bit Encrypted</span>
           </div>
-          <span className="text-gray-500">ভিতর থেকে পাসওয়ার্ড বদলানো যাবে</span>
+          <span className="text-gray-500">Password can be changed inside</span>
         </div>
       </div>
     </div>

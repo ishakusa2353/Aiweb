@@ -392,23 +392,23 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
           </div>
           <div>
             <h2 className="text-white font-bold text-sm sm:text-base flex items-center gap-2">
-              <span>লাইভ ট্রেডিং প্ল্যাটফর্ম সিমুলেটর</span>
+              <span>Live Trading Platform Simulator</span>
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
                 Pocket Option / Quotex Compatible
               </span>
             </h2>
             <p className="text-xs text-gray-400 mt-0.5">
-              নিচে ডানে থাকা <strong className="text-cyan-400">TradePilot</strong> বাটনটিতে একবার ক্লিক করুন মার্কেট স্ক্যান ও অটো-ক্লিকের সিগন্যাল পরীক্ষা করতে!
+              Click the <strong className="text-cyan-400">TradePilot</strong> button at the bottom right to test market scanning and auto-click signals!
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 w-full md:w-auto justify-end">
           <div className="px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-gray-300">
-            ট্রেডার আইডি: <span className="text-amber-400 font-mono font-bold">84920184</span>
+            Trader ID: <span id="simulator-trader-uid" className="xHywM text-amber-400 font-mono font-bold">84920184</span>
           </div>
           <div className="px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-gray-300">
-            ব্যালেন্স: <span className="text-emerald-400 font-mono font-bold">${balance.toLocaleString()}</span>
+            Balance: <span className="text-emerald-400 font-mono font-bold">${balance.toLocaleString()}</span>
           </div>
         </div>
       </div>
@@ -465,23 +465,23 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
                     ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
                     : 'bg-rose-500/20 border-rose-500/60 text-rose-300 ring-2 ring-rose-500/30 animate-pulse'
                 }`}
-                title={showRunningCandle ? "ক্লিক করে ক্যান্ডেল আড়াল করুন (NOT FOUND টেস্ট করতে)" : "ক্লিক করে ক্যান্ডেল ফিরিয়ে আনুন"}
+                title={showRunningCandle ? "Click to hide running candle (to test NOT FOUND)" : "Click to restore running candle"}
               >
                 {showRunningCandle ? (
                   <>
                     <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>রানিং ক্যান্ডেল দৃশ্যমান</span>
+                    <span>Running Candle Visible</span>
                   </>
                 ) : (
                   <>
                     <EyeOff className="w-3.5 h-3.5 text-rose-400" />
-                    <span>চার্ট সরানো হয়েছে (ক্যান্ডেল লুকানো)</span>
+                    <span>Chart Moved (Candle Hidden)</span>
                   </>
                 )}
               </button>
 
               <div className="text-right">
-                <div className="text-[10px] text-gray-400">লাইভ প্রাইস (Tick)</div>
+                <div className="text-[10px] text-gray-400">Live Price (Tick)</div>
                 <div className="text-base font-mono font-black text-cyan-300 current-price">
                   {livePrice.toFixed(5)}
                 </div>
@@ -502,14 +502,14 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
               <div className="absolute inset-x-3 top-3 z-30 bg-rose-950/90 border border-rose-500/70 rounded-xl p-2.5 flex items-center justify-between text-xs text-rose-200 shadow-2xl backdrop-blur-md">
                 <div className="flex items-center gap-2">
                   <span className="text-base">⚠️</span>
-                  <span><strong>চার্ট স্ক্রিনের বাইরে সরানো হয়েছে:</strong> স্ক্রিনে কোনো লাইভ রানিং ক্যান্ডেল নেই!</span>
+                  <span><strong>Chart Moved Off-Screen:</strong> No live running candle visible on screen!</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowRunningCandle(true)}
                   className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg text-[11px] shadow transition"
                 >
-                  ক্যান্ডেল স্ক্রিনে আনুন
+                  Bring Candle Back
                 </button>
               </div>
             )}
@@ -588,10 +588,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
 
                 <div className="flex items-center gap-1.5 py-0.5">
                   <span className="text-[10px] font-bold text-cyan-300 animate-pulse">
-                    বাকি: {activeTrade.timeLeft}s
+                    Left: {activeTrade.timeLeft}s
                   </span>
                   <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-500/30">
-                    {activeTrade.type === 'CALL' ? 'ইন দ্য মানি (উপরে) 🟢' : 'ইন দ্য মানি (নিচে) 🟢'}
+                    {activeTrade.type === 'CALL' ? 'IN THE MONEY (UP) 🟢' : 'IN THE MONEY (DOWN) 🟢'}
                   </span>
                 </div>
               </div>
@@ -725,9 +725,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
                 <div className="text-[11px] flex items-center gap-1.5">
                   <span className={`w-2 h-2 rounded-full ${isCandleGreen ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-rose-500 shadow-[0_0_8px_#f43f5e]'}`} />
                   <span className="text-gray-300">
-                    মার্কেট কন্ডিশন:{' '}
+                    Market Condition:{' '}
                     <strong className={isCandleGreen ? 'text-emerald-400' : 'text-rose-400'}>
-                      {isCandleGreen ? 'BULLISH (UP প্রেসার ↗)' : 'BEARISH (DOWN প্রেসার ↘)'}
+                      {isCandleGreen ? 'BULLISH (UP PRESSURE ↗)' : 'BEARISH (DOWN PRESSURE ↘)'}
                     </strong>
                   </span>
                 </div>
@@ -744,33 +744,33 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-black text-cyan-300 flex items-center gap-1.5 uppercase tracking-wider">
                   <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                  রিয়েল ট্রেড রিপোর্ট (সরাসরি লাইভ ফলাফল)
+                  Real Trade Report (Live Results)
                 </span>
                 <button
                   type="button"
                   onClick={resetStats}
                   className="text-[9px] text-gray-400 hover:text-white px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 transition"
-                  title="পরিসংখ্যান রিসেট করুন"
+                  title="Reset statistics"
                 >
-                  রিসেট
+                  Reset
                 </button>
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 text-center">
                 <div className="bg-slate-800/80 p-1.5 rounded-lg border border-slate-700/60">
-                  <div className="text-[9px] text-gray-400">টোটাল</div>
+                  <div className="text-[9px] text-gray-400">Total</div>
                   <div className="text-xs font-black text-white font-mono">{stats.wins + stats.losses + stats.ties}</div>
                 </div>
                 <div className="bg-emerald-950/40 p-1.5 rounded-lg border border-emerald-500/30">
-                  <div className="text-[9px] text-emerald-400 font-bold">উইন (ITM)</div>
+                  <div className="text-[9px] text-emerald-400 font-bold">Win (ITM)</div>
                   <div className="text-xs font-black text-emerald-400 font-mono">{stats.wins}</div>
                 </div>
                 <div className="bg-rose-950/40 p-1.5 rounded-lg border border-rose-500/30">
-                  <div className="text-[9px] text-rose-400 font-bold">লস (OTM)</div>
+                  <div className="text-[9px] text-rose-400 font-bold">Loss (OTM)</div>
                   <div className="text-xs font-black text-rose-400 font-mono">{stats.losses}</div>
                 </div>
                 <div className="bg-cyan-950/40 p-1.5 rounded-lg border border-cyan-500/30">
-                  <div className="text-[9px] text-cyan-300 font-bold">উইন রেট</div>
+                  <div className="text-[9px] text-cyan-300 font-bold">Win Rate</div>
                   <div className="text-xs font-black text-cyan-300 font-mono">
                     {stats.wins + stats.losses > 0
                       ? `${Math.round((stats.wins / (stats.wins + stats.losses)) * 100)}%`
@@ -780,7 +780,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
               </div>
 
               <div className="mt-2 pt-2 border-t border-slate-800 flex items-center justify-between text-[11px]">
-                <span className="text-gray-400">নেট প্রফিট/লস:</span>
+                <span className="text-gray-400">Net Profit/Loss:</span>
                 <span className={`font-mono font-bold ${stats.totalProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {stats.totalProfit >= 0 ? `+$${stats.totalProfit.toFixed(2)}` : `-$${Math.abs(stats.totalProfit).toFixed(2)}`}
                 </span>
@@ -788,13 +788,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
             </div>
 
             <h3 className="text-white font-bold text-xs uppercase tracking-wider text-gray-400 mb-3">
-              ডিল কন্ট্রোল (Deal Form)
+              Deal Form
             </h3>
 
             {/* Time selector */}
             <div className="mb-3">
               <label className="text-[11px] text-gray-400 block mb-1.5 flex items-center justify-between">
-                <span>টাইম ডিউরেশন</span>
+                <span>Time Duration</span>
                 <Clock className="w-3 h-3 text-cyan-400" />
               </label>
               <div className="grid grid-cols-5 gap-1">
@@ -824,7 +824,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
             {/* Investment Input */}
             <div className="mb-3">
               <label className="text-[11px] text-gray-400 block mb-1 flex items-center justify-between">
-                <span>বিনিয়োগ (Investment)</span>
+                <span>Investment</span>
                 <DollarSign className="w-3 h-3 text-emerald-400" />
               </label>
               <div className="flex items-center gap-1">
@@ -855,11 +855,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
             {/* Payout Display */}
             <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 mb-4 text-xs">
               <div className="flex justify-between text-gray-400 mb-1">
-                <span>পেআউট লাভ:</span>
+                <span>Payout Profit:</span>
                 <span className="text-cyan-400 font-bold deal-form__profit">+{payout}%</span>
               </div>
               <div className="flex justify-between text-white font-bold">
-                <span>মোট প্রাপ্তি:</span>
+                <span>Total Return:</span>
                 <span className="text-emerald-400 font-mono text-sm">
                   ${(investment + (investment * payout) / 100).toFixed(2)}
                 </span>
@@ -880,7 +880,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
             >
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-5 h-5" />
-                <span>BUY ⬆ (হায়ার)</span>
+                <span>BUY ⬆ (HIGHER)</span>
               </div>
               <span className="text-xs bg-emerald-700/80 px-2 py-0.5 rounded font-mono">
                 +{payout}%
@@ -901,7 +901,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
             >
               <div className="flex items-center gap-2">
                 <TrendingDown className="w-5 h-5" />
-                <span>SELL ⬇ (লোয়ার)</span>
+                <span>SELL ⬇ (LOWER)</span>
               </div>
               <span className="text-xs bg-rose-700/80 px-2 py-0.5 rounded font-mono">
                 +{payout}%
@@ -911,10 +911,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ lastSignal }) => {
 
           {/* Trade Execution Logs */}
           <div className="pt-2 border-t border-slate-800 text-xs">
-            <span className="text-gray-400 text-[10px] block mb-1">সাম্প্রতিক ট্রেড লগ:</span>
+            <span className="text-gray-400 text-[10px] block mb-1">Recent Trade Log:</span>
             <div className="space-y-1 max-h-24 overflow-y-auto">
               {tradeLogs.length === 0 ? (
-                <div className="text-gray-500 text-[11px] italic">কোনো ট্রেড এখনো নেওয়া হয়নি</div>
+                <div className="text-gray-500 text-[11px] italic">No trades placed yet</div>
               ) : (
                 tradeLogs.map((log) => (
                   <div

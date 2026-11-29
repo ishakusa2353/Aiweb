@@ -24,15 +24,15 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
     setSuccessMsg(null);
 
     if (!oldPassword) {
-      setError('অনুগ্রহ করে বর্তমান পাসওয়ার্ড দিন!');
+      setError('Please enter your current password!');
       return;
     }
     if (!newPassword || newPassword.length < 4) {
-      setError('নতুন পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে!');
+      setError('New password must be at least 4 characters long!');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('নতুন পাসওয়ার্ড এবং কনফার্ম পাসওয়ার্ড মিলছে না!');
+      setError('New password and confirm password do not match!');
       return;
     }
 
@@ -41,7 +41,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
     try {
       const result = await supabaseService.changePassword(oldPassword.trim(), newPassword.trim());
       if (result.success) {
-        setSuccessMsg('এডমিন পাসওয়ার্ড সফলভাবে পরিবর্তিত ও ডাটাবেসে সেভ হয়েছে!');
+        setSuccessMsg('Admin password updated and saved to database successfully!');
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');
@@ -49,10 +49,10 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
           onClose();
         }, 2000);
       } else {
-        setError(result.error || 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে। বর্তমান পাসওয়ার্ড সঠিক দিন।');
+        setError(result.error || 'Failed to change password. Please verify your current password.');
       }
     } catch (err: any) {
-      setError(err?.message || 'ডাটাবেস যোগাযোগে সমস্যা। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      setError(err?.message || 'Database connection error. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -76,10 +76,10 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
           </div>
           <div>
             <h3 className="text-white font-bold text-base sm:text-lg flex items-center gap-2">
-              <span>এডমিন পাসওয়ার্ড পরিবর্তন</span>
+              <span>Change Admin Password</span>
             </h3>
             <p className="text-xs text-gray-400">
-              ভবিষ্যতে লগইন করার জন্য নতুন সিকিউরিটি পাসওয়ার্ড সেট করুন
+              Set a new security password for future logins
             </p>
           </div>
         </div>
@@ -103,14 +103,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label className="text-xs font-semibold text-gray-300 block mb-1">
-              বর্তমান পাসওয়ার্ড (Current Password):
+              Current Password:
             </label>
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
                 value={oldPassword}
                 onChange={(e) => setOldPassword(e.target.value)}
-                placeholder="আপনার বর্তমান পাসওয়ার্ড লিখুন..."
+                placeholder="Enter your current password..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-slate-700 text-white font-mono text-xs focus:border-cyan-400 outline-none"
               />
             </div>
@@ -118,14 +118,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
 
           <div>
             <label className="text-xs font-semibold text-gray-300 block mb-1">
-              নতুন পাসওয়ার্ড (New Password):
+              New Password:
             </label>
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="কমপক্ষে ৪ অক্ষরের নতুন পাসওয়ার্ড লিখুন"
+                placeholder="Enter new password (min 4 characters)"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-slate-700 text-white font-mono text-xs focus:border-cyan-400 outline-none"
               />
             </div>
@@ -133,14 +133,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
 
           <div>
             <label className="text-xs font-semibold text-gray-300 block mb-1">
-              নতুন পাসওয়ার্ড নিশ্চিত করুন (Confirm Password):
+              Confirm New Password:
             </label>
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="নতুন পাসওয়ার্ডটি আবার লিখুন"
+                placeholder="Re-enter your new password"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-slate-700 text-white font-mono text-xs focus:border-cyan-400 outline-none"
               />
             </div>
@@ -153,9 +153,9 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
               className="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
             >
               {showPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span>{showPass ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}</span>
+              <span>{showPass ? 'Hide Passwords' : 'Show Passwords'}</span>
             </button>
-            <span className="text-[11px] text-gray-500">ডাটাবেসে এনক্রিপ্ট হয়ে সেভ হবে</span>
+            <span className="text-[11px] text-gray-500">Encrypted in database</span>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-3">
@@ -164,7 +164,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
               onClick={onClose}
               className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-gray-300 text-xs font-semibold transition"
             >
-              বাতিল
+              Cancel
             </button>
             <button
               type="submit"
@@ -176,7 +176,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
               ) : (
                 <>
                   <Check className="w-4 h-4" />
-                  <span>পাসওয়ার্ড আপডেট করুন</span>
+                  <span>Update Password</span>
                 </>
               )}
             </button>

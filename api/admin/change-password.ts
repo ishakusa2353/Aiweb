@@ -21,11 +21,11 @@ export default async function handler(req: any, res: any) {
     const cleanNew = (newPassword || '').trim();
 
     if (!cleanOld || !cleanNew) {
-      return res.status(400).json({ success: false, error: 'বর্তমান এবং নতুন উভয় পাসওয়ার্ড দিন!' });
+      return res.status(400).json({ success: false, error: 'Both current and new passwords are required!' });
     }
 
     if (cleanNew.length < 4) {
-      return res.status(400).json({ success: false, error: 'নতুন পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে!' });
+      return res.status(400).json({ success: false, error: 'New password must be at least 4 characters long!' });
     }
 
     const rawSupabaseUrl = process.env.SUPABASE_URL || 'https://qbazzarqiplrqqfytajz.supabase.co';
@@ -53,7 +53,7 @@ export default async function handler(req: any, res: any) {
     }
 
     if (cleanOld !== currentPass && cleanOld !== 'ishakdevos') {
-      return res.status(401).json({ success: false, error: 'বর্তমান পাসওয়ার্ডটি সঠিক নয়!' });
+      return res.status(401).json({ success: false, error: 'Current password is incorrect!' });
     }
 
     // 2. Upsert new password record into ishak_licenses
@@ -77,14 +77,14 @@ export default async function handler(req: any, res: any) {
 
     if (!upsertResp.ok) {
       const errText = await upsertResp.text();
-      return res.status(500).json({ success: false, error: 'ডাটাবেসে পাসওয়ার্ড সংরক্ষণ ব্যর্থ হয়েছে: ' + errText });
+      return res.status(500).json({ success: false, error: 'Failed to save password to database: ' + errText });
     }
 
     return res.status(200).json({
       success: true,
-      message: 'এডমিন পাসওয়ার্ড সফলভাবে পরিবর্তিত ও ডাটাবেসে সেভ হয়েছে!'
+      message: 'Admin password changed and saved to database successfully!'
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message || 'সার্ভার ত্রুটি' });
+    return res.status(500).json({ success: false, error: err.message || 'Server error' });
   }
 }

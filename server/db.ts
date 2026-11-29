@@ -525,11 +525,11 @@ class LicenseDatabase {
 
   public async changeAdminPassword(oldPass: string, newPass: string): Promise<{ success: boolean; error?: string }> {
     if (!oldPass || oldPass.trim() !== this.adminPassword) {
-      return { success: false, error: 'বর্তমান পাসওয়ার্ড ভুল! সঠিক পাসওয়ার্ড দিন।' };
+      return { success: false, error: 'Current password is incorrect! Please enter the valid password.' };
     }
     const cleanNew = (newPass || '').trim();
     if (cleanNew.length < 4) {
-      return { success: false, error: 'নতুন পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে!' };
+      return { success: false, error: 'New password must be at least 4 characters long!' };
     }
 
     await this.setAdminPassword(cleanNew);
@@ -600,24 +600,24 @@ class LicenseDatabase {
     const key = rawKey.trim().toUpperCase();
     const record = await this.getLicense(key);
     if (!record) {
-      return { success: false, message: 'লাইসেন্স কি খুঁজে পাওয়া যায়নি!' };
+      return { success: false, message: 'License key not found!' };
     }
     record.device_id = '';
     await this.saveLicense(record);
-    return { success: true, message: `✅ লাইসেন্স ${key} এর ডিভাইস লক সফলভাবে রিসেট করা হয়েছে!` };
+    return { success: true, message: `✅ Device lock for license ${key} has been reset successfully!` };
   }
 
   public async toggleActive(rawKey: string, active: boolean): Promise<{ success: boolean; message: string }> {
     const key = rawKey.trim().toUpperCase();
     const record = await this.getLicense(key);
     if (!record) {
-      return { success: false, message: 'লাইসেন্স কি খুঁজে পাওয়া যায়নি!' };
+      return { success: false, message: 'License key not found!' };
     }
     record.active = active;
     await this.saveLicense(record);
     return {
       success: true,
-      message: active ? `✅ লাইসেন্স ${key} আনব্লক (সক্রিয়) করা হয়েছে!` : `🚫 লাইসেন্স ${key} ব্লক (নিষ্ক্রিয়) করা হয়েছে!`
+      message: active ? `✅ License ${key} has been unblocked (active)!` : `🚫 License ${key} has been blocked (inactive)!`
     };
   }
 

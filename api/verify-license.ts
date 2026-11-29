@@ -40,12 +40,37 @@ export default async function handler(req: any, res: any) {
 
     const rows = await resp.json();
     if (!rows || !rows.length) {
-      return res.status(404).json({ valid: false, reason: '❌ WRONG LICENCES! (ভুল লাইসেন্স কি! সঠিক কি দিয়ে আবার চেষ্টা করুন)' });
+      return res.status(404).json({ valid: false, reason: '❌ WRONG LICENCES! Invalid license key. Please enter a valid key and try again.' });
     }
 
     const row = rows[0];
     if (row.active === false) {
       return res.status(403).json({ valid: false, reason: 'This license has been deactivated.' });
+    }
+
+    // Strict Trader UID Lock check (Rejects missing, unbound, or mismatched UID BEFORE device check)
+    const inputTraderId = (traderId || '').trim();
+    const expectedTid = row.trader_id ? String(row.trader_id).trim() : '';
+    if (!inputTraderId) {
+      return res.status(403).json({
+        valid: false,
+        code: 'TRADER_UID_REQUIRED',
+        reason: '🔒 Trader UID was not detected from your broker account. Please ensure you are logged into your broker account and try again.'
+      });
+    }
+    if (!expectedTid) {
+      return res.status(403).json({
+        valid: false,
+        code: 'TRADER_UID_UNBOUND',
+        reason: `🔒 Access denied! This license key is not assigned to any Trader UID. Generate a license bound to Trader UID (${inputTraderId}) in the Admin Panel.`
+      });
+    }
+    if (expectedTid !== inputTraderId) {
+      return res.status(403).json({
+        valid: false,
+        code: 'TRADER_UID_MISMATCH',
+        reason: `🔒 Trader UID mismatch! Detected Account UID: ${inputTraderId} | Authorized License UID: ${expectedTid}`
+      });
     }
 
     // Device check
@@ -66,26 +91,6 @@ export default async function handler(req: any, res: any) {
       const isUnlimited = devLimit === 0 || devLimit === -1 || devLimit >= 9999;
       if (!isUnlimited && registeredDevices.length >= devLimit) {
         return res.status(403).json({ valid: false, reason: 'This license is linked to another device.' });
-      }
-    }
-
-    // Strict Trader UID check
-    const inputTraderId = (traderId || '').trim();
-    if (row.trader_id && String(row.trader_id).trim() !== '') {
-      const expectedTid = String(row.trader_id).trim();
-      if (!inputTraderId) {
-        return res.status(403).json({
-          valid: false,
-          code: 'TRADER_UID_REQUIRED',
-          reason: `🔒 এই লাইসেন্সটি Trader UID (${expectedTid}) এর সাথে লক করা! ব্রোকার প্রোফাইল থেকে Trader UID ডিটেক্ট হয়নি।`
-        });
-      }
-      if (expectedTid !== inputTraderId) {
-        return res.status(403).json({
-          valid: false,
-          code: 'TRADER_UID_MISMATCH',
-          reason: `🔒 Trader UID মিলছে না! ডিটেক্টেড UID: ${inputTraderId} | অনুমোদিত UID: ${expectedTid}`
-        });
       }
     }
 

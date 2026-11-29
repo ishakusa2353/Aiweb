@@ -240,8 +240,8 @@ if (typeof window !== 'undefined' && window.speechSynthesis) {
 
 /**
  * TradePilot Information-Based Sweet Voice System:
- * স্ক্রিপ্ট:
- * মার্কেট: ---
+ * Script:
+ * Market: ---
 /**
  * Futuristic Market Analysis Sound Synthesizer:
  * Plays during the 2 - 2.5 second pause while AI analyzes market confluence

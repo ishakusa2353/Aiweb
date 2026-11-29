@@ -109,13 +109,13 @@ export const BookmarkletView: React.FC = () => {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/20 text-cyan-300 text-xs font-black tracking-wide border border-cyan-400/40">
               <Lock className="w-3.5 h-3.5 text-cyan-400" />
-              <span>ENCAPSULATED atob() SHORT LOADER (আপনার চাওয়া ফরম্যাট)</span>
+              <span>ENCAPSULATED atob() SHORT LOADER (PROTECTED FORMAT)</span>
             </div>
             <h3 className="text-white font-black text-base sm:text-xl">
-              TradePilot আল্ট্রা-শর্ট হিডেন ইউআরএল লোডার
+              TradePilot Ultra-Short Hidden URL Loader
             </h3>
             <p className="text-xs text-gray-300 leading-relaxed max-w-2xl">
-              আপনার দেওয়া হুবহু টেকনিক দিয়ে তৈরি করা হয়েছে! এটি <code className="text-cyan-300 font-mono">atob()</code> এর মাধ্যমে আপনার সার্ভার ইউআরএলটি এনক্রিপ্ট/হাইড করে রাখে এবং ব্রাউজারে রান হওয়ামাত্র সার্ভার থেকে বড় কোডটি লোড করে নেয়।
+              Built with an encapsulated <code className="text-cyan-300 font-mono">atob()</code> loader that keeps your server script URL hidden and dynamically loads the full bot payload inside the browser upon execution.
             </p>
           </div>
 
@@ -125,13 +125,13 @@ export const BookmarkletView: React.FC = () => {
             className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 text-[#070D1E] font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/30 hover:brightness-110 active:scale-95 transition shrink-0"
           >
             {copiedType === 'atob' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            <span>{copiedType === 'atob' ? 'কপি সফল হয়েছে!' : 'শর্ট কোড কপি করুন'}</span>
+            <span>{copiedType === 'atob' ? 'Copied Successfully!' : 'Copy Short Code'}</span>
           </button>
         </div>
 
         {/* Code Visual Box */}
         <div className="mt-4 bg-black/80 rounded-2xl p-4 border border-cyan-500/40 relative font-mono text-xs text-cyan-300 select-all leading-relaxed shadow-inner">
-          <div className="text-gray-500 text-[10px] mb-1">// ⚡ ব্রাউজারের বুকমার্কে সেভ করার জন্য ১-লাইনের সুরক্ষিত শর্টকাট কোড:</div>
+          <div className="text-gray-500 text-[10px] mb-1">// ⚡ 1-line protected bookmarklet shortcut code for your browser bookmark bar:</div>
           <div className="break-all text-emerald-400 font-bold">
             {obfuscatedLoader || 'Loading...'}
           </div>
@@ -141,28 +141,28 @@ export const BookmarkletView: React.FC = () => {
         <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-gray-300">
           <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-1">
             <div className="text-cyan-400 font-bold flex items-center gap-1.5">
-              <span>১. atob() ডিকোড মেকানিজম</span>
+              <span>1. atob() Decode Mechanism</span>
             </div>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              <code className="text-cyan-300">atob('{encodedUrl.substring(0, 14)}...')</code> ব্যবহার করায় কোনো ইউজার আপনার মূল স্ক্রিপ্টের ডোমেন বা ইউআরএল সরাসরি এক নজরে দেখতে পারে না।
+              Using <code className="text-cyan-300">atob('{encodedUrl.substring(0, 14)}...')</code> conceals the underlying script domain and endpoint URL from casual inspection in bookmarks.
             </p>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-1">
             <div className="text-emerald-400 font-bold flex items-center gap-1.5">
-              <span>২. লাইভ মেমোরি ইনজেকশন</span>
+              <span>2. Live Memory Injection</span>
             </div>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              <code className="text-emerald-300">document.head.appendChild(s)</code> স্ক্রিপ্ট ট্যাগ তৈরি করে পেজে ইনজেক্ট করে। ফলে ১ ক্লিকেই স্বয়ংক্রিয়ভাবে কোটেক্স প্ল্যাটফর্মে রোবট চলে আসে।
+              <code className="text-emerald-300">document.head.appendChild(s)</code> injects a live script tag directly into the active Quotex tab for instant 1-click bot launch.
             </p>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-1">
             <div className="text-amber-400 font-bold flex items-center gap-1.5">
-              <span>৩. ক্যাশ-বাইপাস রিয়েলটাইম আপডেট</span>
+              <span>3. Cache-Bypass Real-Time Updates</span>
             </div>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              <code className="text-amber-300">?t=Date.now()</code> থাকার কারণে ব্রাউজার কখনোই পুরানো ফাইল ক্যাশ করে রাখে না। আপনি সার্ভারে আপডেট দিলেই সবাই ইনস্ট্যান্ট নতুন ফিচার পেয়ে যায়।
+              Appending <code className="text-amber-300">?t=Date.now()</code> prevents stale browser caching so every server update is reflected immediately for all users.
             </p>
           </div>
         </div>
@@ -171,7 +171,7 @@ export const BookmarkletView: React.FC = () => {
         <div className="mt-4 p-3.5 rounded-xl bg-slate-900/90 border border-cyan-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-gray-300">আপনার সক্রিয় স্ক্রিপ্ট এন্ডপয়েন্ট:</span>
+            <span className="text-gray-300">Active Script Endpoint:</span>
             <code className="text-emerald-400 font-mono font-bold break-all">{scriptUrl}</code>
           </div>
           <a
@@ -180,7 +180,7 @@ export const BookmarkletView: React.FC = () => {
             rel="noreferrer"
             className="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30 transition text-[11px] font-bold shrink-0"
           >
-            সরাসরি কোড দেখুন ↗
+            View Live Script ↗
           </a>
         </div>
       </div>
@@ -194,10 +194,10 @@ export const BookmarkletView: React.FC = () => {
               <span>GITHUB LOADER.JS WORKFLOW & SHORT SCRIPT GENERATOR</span>
             </div>
             <h3 className="text-white font-black text-lg sm:text-xl">
-              গিটহাব (GitHub) রিপোজিটরির জন্য সম্পুর্ণ লম্বা loader.js ফাইল ও শর্টকাট কোড
+              Full GitHub Repository loader.js &amp; Shortcut Code Generator
             </h3>
             <p className="text-xs text-gray-300 leading-relaxed max-w-3xl">
-              আপনি গিটহাবে এই লম্বা কোডটি দিয়ে <code className="text-emerald-300 font-mono">loader.js</code> ফাইল বানাবেন। এরপর নিচে আপনার GitHub ইউজারনেম দিলেই সাইট আপনাকে সরাসরি <strong>atob() এনক্রিপ্টেড শর্ট স্ক্রিপ্ট</strong> তৈরি করে দিবে, যা কোটেক্সে ব্রাউজার বুকমার্ক হিসেবে রান হবে!
+              Use this full bundle to create <code className="text-emerald-300 font-mono">loader.js</code> in your GitHub repository. Enter your GitHub username below to automatically generate an <strong>atob() encrypted shortcut bookmarklet</strong> ready to run on Quotex.
             </p>
           </div>
 
@@ -208,7 +208,7 @@ export const BookmarkletView: React.FC = () => {
               className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 text-[#070D1E] font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 hover:brightness-110 active:scale-95 transition"
             >
               {copiedType === 'gh-raw' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedType === 'gh-raw' ? 'লম্বা কোড কপি হয়েছে!' : 'GitHub লম্বা কোড কপি করুন'}</span>
+              <span>{copiedType === 'gh-raw' ? 'Full Code Copied!' : 'Copy GitHub Full Code'}</span>
             </button>
           </div>
         </div>
@@ -216,26 +216,26 @@ export const BookmarkletView: React.FC = () => {
         {/* 3 Step Instruction Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5 shadow-md">
-            <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-black text-[10px]">১ম ধাপ</span>
-            <h4 className="text-white font-bold text-sm">GitHub রিপোজিটরি তৈরি</h4>
+            <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-black text-[10px]">STEP 1</span>
+            <h4 className="text-white font-bold text-sm">Create GitHub Repository</h4>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              GitHub-এ গিয়ে একটি নতুন <strong>Public</strong> রিপোজিটরি তৈরি করুন (উদাহরণস্বরূপ নাম দিন: <code className="text-cyan-300 font-mono">ishak-bot</code>)।
+              Create a new <strong>Public</strong> repository on GitHub (for example, name it <code className="text-cyan-300 font-mono">ishak-bot</code>).
             </p>
           </div>
 
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5 shadow-md">
-            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black text-[10px]">২য় ধাপ</span>
-            <h4 className="text-white font-bold text-sm">loader.js ফাইলে কোড পেস্ট</h4>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black text-[10px]">STEP 2</span>
+            <h4 className="text-white font-bold text-sm">Upload loader.js Code</h4>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              রিপোজিটরিতে <strong>Add file &gt; Create new file</strong> দিন। ফাইলের নাম দিন <code className="text-emerald-300 font-mono">loader.js</code> এবং নিচের লম্বা কোডটি হুবহু পেস্ট করে <strong>Commit changes</strong> করুন।
+              Click <strong>Add file &gt; Create new file</strong>, name it <code className="text-emerald-300 font-mono">loader.js</code>, paste the full code below, and click <strong>Commit changes</strong>.
             </p>
           </div>
 
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5 shadow-md">
-            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black text-[10px]">৩য় ধাপ</span>
-            <h4 className="text-white font-bold text-sm">শর্টকাট বুকমার্কলেট ব্যবহার</h4>
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black text-[10px]">STEP 3</span>
+            <h4 className="text-white font-bold text-sm">Use Shortcut Bookmarklet</h4>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              নিচের ঘরে আপনার গিটহাব ইউজারনেম বসালে স্বয়ংক্রিয়ভাবে একটি শর্টকাট কোড তৈরি হবে। ওই শর্টকাটটি বুকমার্কে সেভ করে কোটেক্সে ক্লিক করলেই আপনার গিটহাব থেকে মূল কোড রান হবে!
+              Enter your GitHub username below to generate your personal shortcut snippet. Save it as a browser bookmark and click it on Quotex to launch your bot.
             </p>
           </div>
         </div>
@@ -246,7 +246,7 @@ export const BookmarkletView: React.FC = () => {
             <div className="flex items-center gap-2">
               <FileCode className="w-4 h-4 text-emerald-400" />
               <span className="text-white font-bold text-xs">
-                GitHub এর loader.js ফাইলে দেওয়ার জন্য সম্পূর্ণ সোর্স কোড ({Math.round((bookmarkletCode.length / 1024) * 10) / 10} KB)
+                Complete Source Bundle for GitHub loader.js ({Math.round((bookmarkletCode.length / 1024) * 10) / 10} KB)
               </span>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -254,25 +254,25 @@ export const BookmarkletView: React.FC = () => {
                 href="/standalone-admin.html"
                 download="index.html"
                 className="px-3 py-1.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30 transition text-xs font-bold flex items-center gap-1.5"
-                title="গিটহাবের জন্য একক index.html ফাইল ডাউনলোড করুন"
+                title="Download standalone index.html for GitHub Pages"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>GitHub index.html ডাউনলোড</span>
+                <span>Download GitHub index.html</span>
               </a>
               <button
                 onClick={handleDownloadLoader}
                 className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition text-xs font-bold flex items-center gap-1.5"
-                title="সরাসরি loader.js ফাইল ডাউনলোড করুন"
+                title="Download loader.js file directly"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>loader.js ডাউনলোড</span>
+                <span>Download loader.js</span>
               </button>
               <button
                 onClick={() => handleCopy(bookmarkletCode.replace(/^javascript:/, ''), 'gh-raw')}
                 className="px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition text-xs font-bold flex items-center gap-1.5 font-mono"
               >
                 {copiedType === 'gh-raw' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedType === 'gh-raw' ? 'কপি সফল!' : 'কোড কপি'}</span>
+                <span>{copiedType === 'gh-raw' ? 'Copied!' : 'Copy Code'}</span>
               </button>
             </div>
           </div>
@@ -286,7 +286,7 @@ export const BookmarkletView: React.FC = () => {
               className="w-full bg-[#050A18] border border-slate-800 rounded-xl p-3 font-mono text-[11px] text-gray-300 leading-relaxed outline-none focus:border-emerald-400 shadow-inner select-all"
             />
             <div className="text-[10px] text-gray-500 mt-1">
-              💡 টিপস: বক্সে ক্লিক করে <strong>Ctrl + A</strong> দিয়ে সব সিলেক্ট করে কপি করতে পারেন অথবা উপরের সবুজ বাটনে ক্লিক করলেই একবারে কপি হয়ে যাবে।
+              💡 Tip: Click inside the box and press <strong>Ctrl + A</strong> to select all, or click the Copy button above.
             </div>
           </div>
         </div>
@@ -295,32 +295,32 @@ export const BookmarkletView: React.FC = () => {
         <div className="bg-[#070D1E] border border-cyan-500/40 rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm">
             <Wand2 className="w-4 h-4" />
-            <span>আপনার GitHub রিপোজিটরি থেকে ১-লাইনের শর্টকাট কোড জেনারেটর:</span>
+            <span>1-Line Shortcut Generator for Your GitHub Repository:</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-[11px] text-gray-300 font-semibold block mb-1">
-                আপনার GitHub ইউজারনেম (Username):
+                GitHub Username:
               </label>
               <input
                 type="text"
                 value={ghUsername}
                 onChange={(e) => setGhUsername(e.target.value.trim())}
-                placeholder="যেমন: ishakdevos"
+                placeholder="e.g. ishakdevos"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-slate-700 text-white font-mono text-xs outline-none focus:border-cyan-400"
               />
             </div>
 
             <div>
               <label className="text-[11px] text-gray-300 font-semibold block mb-1">
-                GitHub রিপোজিটরি নাম (Repository Name):
+                GitHub Repository Name:
               </label>
               <input
                 type="text"
                 value={ghRepo}
                 onChange={(e) => setGhRepo(e.target.value.trim())}
-                placeholder="যেমন: ishak-bot"
+                placeholder="e.g. ishak-bot"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-slate-700 text-white font-mono text-xs outline-none focus:border-cyan-400"
               />
             </div>
@@ -335,7 +335,7 @@ export const BookmarkletView: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-cyan-400" />
                     <span className="text-white font-bold text-xs">
-                      ১. atob() এনক্রিপ্টেড শর্ট স্ক্রিপ্ট (ইউজাররা আপনার আসল লিংক দেখতে পাবে না):
+                      1. atob() Encrypted Short Script (Hides your source URL from users):
                     </span>
                   </div>
                   <button
@@ -343,7 +343,7 @@ export const BookmarkletView: React.FC = () => {
                     className="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30 transition text-xs font-bold flex items-center gap-1"
                   >
                     {copiedType === 'gh-atob' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedType === 'gh-atob' ? 'কপি হয়েছে!' : 'শর্ট কোড কপি'}</span>
+                    <span>{copiedType === 'gh-atob' ? 'Copied!' : 'Copy Short Code'}</span>
                   </button>
                 </div>
 
@@ -358,7 +358,7 @@ export const BookmarkletView: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <Globe className="w-3.5 h-3.5 text-emerald-400" />
                     <span className="text-gray-300 font-bold text-xs">
-                      ২. সাধারণ ডিরেক্ট jsDelivr শর্টকাট (ওপেন লিঙ্ক):
+                      2. Standard Direct jsDelivr CDN Shortcut (Open URL):
                     </span>
                   </div>
                   <button
@@ -366,7 +366,7 @@ export const BookmarkletView: React.FC = () => {
                     className="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 hover:bg-emerald-500/30 transition text-xs font-bold flex items-center gap-1"
                   >
                     {copiedType === 'gh-direct' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedType === 'gh-direct' ? 'কপি হয়েছে!' : 'ডিরেক্ট কোড কপি'}</span>
+                    <span>{copiedType === 'gh-direct' ? 'Copied!' : 'Copy Direct Code'}</span>
                   </button>
                 </div>
 
@@ -384,18 +384,18 @@ export const BookmarkletView: React.FC = () => {
         <div className="flex items-center gap-2.5 pb-2 border-b border-slate-800">
           <Wand2 className="w-5 h-5 text-cyan-400" />
           <h3 className="text-white font-bold text-sm sm:text-base">
-            কাস্টম ডোমেন / গিটহাব URL থেকে atob শর্ট কোড জেনারেটর
+            Custom Domain / GitHub URL to atob() Short Code Generator
           </h3>
         </div>
 
         <p className="text-xs text-gray-400 leading-relaxed">
-          ভবিষ্যতে আপনি যদি আপনার নিজস্ব ডোমেন (যেমন: <code className="text-cyan-300 font-mono">https://mkt-trader.shop/loader.js</code>) অথবা GitHub Raw/Gist বা jsDelivr CDN ব্যবহার করতে চান, তবে নিচে সেই লিঙ্কটি বসিয়ে দিলে সাথে সাথে এনক্রিপ্ট হয়ে হুবহু শর্ট কোড তৈরি হয়ে যাবে:
+          If you host <code className="text-cyan-300 font-mono">loader.js</code> on your own custom domain (e.g. <code className="text-cyan-300 font-mono">https://mkt-trader.shop/loader.js</code>), GitHub Raw, Gist, or jsDelivr CDN, paste that URL below to generate an instant encrypted shortcut:
         </p>
 
         <div className="space-y-3">
           <div>
             <label className="text-[11px] text-gray-300 block mb-1 font-semibold">
-              আপনার স্ক্রিপ্টের লিঙ্ক (URL):
+              Script URL:
             </label>
             <input
               type="text"
@@ -409,13 +409,13 @@ export const BookmarkletView: React.FC = () => {
           {customGeneratedCode && (
             <div className="p-4 rounded-2xl bg-[#070D1E] border border-cyan-500/30 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-gray-400 font-bold">তৈরিকৃত atob শর্ট কোড:</span>
+                <span className="text-[11px] text-gray-400 font-bold">Generated atob() Short Code:</span>
                 <button
                   onClick={() => handleCopy(customGeneratedCode.replace(/\n\s*/g, ' '), 'custom-gen')}
                   className="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30 transition text-xs font-bold flex items-center gap-1"
                 >
                   {copiedType === 'custom-gen' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedType === 'custom-gen' ? 'কপি হয়েছে!' : 'কপি করুন'}</span>
+                  <span>{copiedType === 'custom-gen' ? 'Copied!' : 'Copy'}</span>
                 </button>
               </div>
               <pre className="font-mono text-xs text-emerald-400 overflow-x-auto p-2 bg-black/60 rounded-xl leading-relaxed select-all">
@@ -432,10 +432,10 @@ export const BookmarkletView: React.FC = () => {
           <div>
             <h3 className="text-white font-bold text-sm flex items-center gap-2">
               <Code2 className="w-4 h-4 text-gray-400" />
-              <span>বিকল্প: ফুল সেলফ-কন্টেইন্ড স্ক্রিপ্ট (Full Standalone Bookmarklet)</span>
+              <span>Alternative: Full Self-Contained Script (Standalone Bookmarklet)</span>
             </h3>
             <p className="text-xs text-gray-400 mt-0.5">
-              যদি কোনো এক্সটার্নাল রিকোয়েস্ট ছাড়া সম্পূর্ণ স্ক্রিপ্টটি একবারে বুকমার্কে সেভ করে রাখতে চান:
+              Save the entire standalone bot script inside a bookmark with zero external loader requests:
             </p>
           </div>
 
@@ -444,7 +444,7 @@ export const BookmarkletView: React.FC = () => {
             className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-gray-200 font-bold text-xs flex items-center gap-1.5 transition shrink-0"
           >
             {copiedType === 'full-mini' ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-            <span>{copiedType === 'full-mini' ? 'কপি হয়েছে!' : 'ফুল কোড কপি করুন'}</span>
+            <span>{copiedType === 'full-mini' ? 'Copied!' : 'Copy Full Code'}</span>
           </button>
         </div>
 
@@ -453,7 +453,7 @@ export const BookmarkletView: React.FC = () => {
           <div className="flex items-center gap-2 text-cyan-300">
             <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>
-              <strong>পিসি শর্টকাট:</strong> নিচের বাটনটিকে মাউস দিয়ে ড্র্যাগ করে আপনার ব্রাউজারের বুকমার্কস বারে ছেড়ে দিন!
+              <strong>Desktop Shortcut:</strong> Drag the button on the right directly into your browser bookmarks bar!
             </span>
           </div>
           <a
@@ -477,11 +477,11 @@ export const BookmarkletView: React.FC = () => {
               <span>QUOTEX PROFILE & LEADERBOARD TOOL (tpdtol.js)</span>
             </div>
             <h3 className="text-white font-black text-lg sm:text-xl flex items-center gap-2">
-              <span>Quotex প্রোফাইল ও ব্যালেন্স কাস্টমাইজেশন টুল</span>
+              <span>Quotex Profile &amp; Balance Customization Tool</span>
               <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/40">Direct Workflow Ready</span>
             </h3>
             <p className="text-xs text-gray-300 leading-relaxed max-w-3xl">
-              ডেভেলপার <strong>@IshakVhai</strong> এর Quotex Profile & Leaderboard স্ক্রিপ্ট। লাইসেন্স ভেরিফাই করার পর <strong>SAVE SETTINGS</strong> এ ক্লিক করলেই কোনো পেমেন্ট অপশন বা বাধা ছাড়াই সরাসরি মূল ওয়ার্কফ্লো সক্রিয় হয়ে যাবে।
+              Official Quotex Profile &amp; Leaderboard customization script by <strong>@IshakVhai</strong>. Once your license key is verified, clicking <strong>SAVE SETTINGS</strong> activates the full workflow immediately.
             </p>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
@@ -491,7 +491,7 @@ export const BookmarkletView: React.FC = () => {
               className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-purple-500/30 hover:brightness-110 active:scale-95 transition"
             >
               <Download className="w-4 h-4" />
-              <span>tpdtol.js ডাউনলোড করুন</span>
+              <span>Download tpdtol.js</span>
             </a>
           </div>
         </div>
@@ -499,24 +499,24 @@ export const BookmarkletView: React.FC = () => {
         {/* Feature Highlights */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div className="bg-black/40 border border-purple-500/20 rounded-2xl p-4 space-y-1.5">
-            <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold text-[10px]">১. জিরো পেমেন্ট প্রম্পট</span>
-            <h4 className="text-white font-bold text-sm">সরাসরি মূল ওয়ার্কফ্লো</h4>
+            <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold text-[10px]">1. ZERO PAYMENT PROMPTS</span>
+            <h4 className="text-white font-bold text-sm">Direct Main Workflow</h4>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              লাইসেন্স ভেরিফাই করে SAVE SETTINGS এ ক্লিক করা মাত্রই পেমেন্ট অপশন বাদ দিয়ে সোজা Quotex কাস্টমাইজেশন ইঞ্জিন চালু হয়ে যায়।
+              After license verification, clicking SAVE SETTINGS bypasses intermediate prompts and launches the Quotex customization engine directly.
             </p>
           </div>
           <div className="bg-black/40 border border-purple-500/20 rounded-2xl p-4 space-y-1.5">
-            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">২. লাইসেন্স রিকোয়ার্ড</span>
-            <h4 className="text-white font-bold text-sm">Supabase ভেরিফিকেশন</h4>
+            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">2. LICENSE REQUIRED</span>
+            <h4 className="text-white font-bold text-sm">Supabase Verification</h4>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              একমাত্র শর্ত হলো একটি ভ্যালিড Ishak Vhai লাইসেন্স কি। ভেরিফাই হলেই সেভ বাটন সক্রিয় হবে ও সব সেটিংস কাজ করবে।
+              Requires an active TradePilot VIP license key. Once verified, all save controls and customization settings unlock automatically.
             </p>
           </div>
           <div className="bg-black/40 border border-purple-500/20 rounded-2xl p-4 space-y-1.5">
-            <span className="px-2 py-0.5 rounded bg-pink-500/20 text-pink-300 font-bold text-[10px]">৩. আপলোডেড অবতার</span>
-            <h4 className="text-white font-bold text-sm">নতুন প্রোফাইল পিকচার</h4>
+            <span className="px-2 py-0.5 rounded bg-pink-500/20 text-pink-300 font-bold text-[10px]">3. BRANDED AVATAR</span>
+            <h4 className="text-white font-bold text-sm">Custom Profile Badge</h4>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              ইন্টারফেসের শীর্ষে ছোট ছবি পরিবর্তন করে আপনার আপলোডকৃত ডেভেলপার @IshakVhai এর ছবি সরাসরি এম্বেড করা হয়েছে।
+              Displays the embedded developer @IshakVhai avatar across the floating header and customization interface.
             </p>
           </div>
         </div>
@@ -525,7 +525,7 @@ export const BookmarkletView: React.FC = () => {
         <div className="p-3.5 rounded-xl bg-black/50 border border-purple-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-purple-400 shrink-0" />
-            <span className="text-gray-300">সরাসরি tpdtol স্ক্রিপ্ট লিংক:</span>
+            <span className="text-gray-300">Direct tpdtol Script URL:</span>
             <code className="text-purple-300 font-mono font-bold break-all">{`${baseUrl || window.location.origin}/tpdtol.js`}</code>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
@@ -534,7 +534,7 @@ export const BookmarkletView: React.FC = () => {
               className="px-3 py-1.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-400/40 hover:bg-purple-500/30 transition text-[11px] font-bold flex items-center gap-1"
             >
               {copiedType === 'tpdtol-url' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedType === 'tpdtol-url' ? 'লিংক কপি হয়েছে!' : 'লিংক কপি করুন'}</span>
+              <span>{copiedType === 'tpdtol-url' ? 'Link Copied!' : 'Copy Link'}</span>
             </button>
             <a
               href="/tpdtol.js"
@@ -542,7 +542,7 @@ export const BookmarkletView: React.FC = () => {
               rel="noreferrer"
               className="px-3 py-1.5 rounded-lg bg-pink-500/20 text-pink-300 border border-pink-400/40 hover:bg-pink-500/30 transition text-[11px] font-bold"
             >
-              কোড দেখুন ↗
+              View Code ↗
             </a>
           </div>
         </div>

@@ -64,7 +64,7 @@ export const KeyManagerView: React.FC<KeyManagerViewProps> = ({
         const { outcome } = await deferredPrompt.userChoice;
         if (outcome === 'accepted') {
           setIsAppInstalled(true);
-          showActionToast('✅ APK সফলভাবে ফোনে ইনস্টল হয়েছে!');
+          showActionToast('✅ App installed successfully on your device!');
         }
         setDeferredPrompt(null);
       } catch (e) {
@@ -108,12 +108,12 @@ export const KeyManagerView: React.FC<KeyManagerViewProps> = ({
       const result = await supabaseService.setMaintenanceMode(nextState);
       setMaintenanceModeState(result.maintenanceMode);
       if (result.maintenanceMode) {
-        showActionToast('⚠️ Maintenance Mode অন করা হয়েছে! এখন ইউজারের বটে ক্লিক করলে দেখাবে "Bot In Maintenance"');
+        showActionToast('⚠️ Maintenance Mode enabled! Users clicking the bot will see "Bot In Maintenance".');
       } else {
-        showActionToast('✅ Maintenance Mode বন্ধ করা হয়েছে! বট পুনরায় স্বাভাবিকভাবে কাজ করছে।');
+        showActionToast('✅ Maintenance Mode disabled! Bot is operating normally again.');
       }
     } catch (e: any) {
-      showActionToast('মেইনটেনেন্স মোড পরিবর্তন ব্যর্থ হয়েছে', true);
+      showActionToast('Failed to toggle maintenance mode', true);
     } finally {
       setIsTogglingMaintenance(false);
     }
@@ -167,14 +167,14 @@ export const KeyManagerView: React.FC<KeyManagerViewProps> = ({
     trader_id?: string;
     note?: string;
   }) => {
-    let durLabel = '30 Days (৩০ দিন)';
-    if (lic.duration === 'lifetime') durLabel = 'Lifetime (আজীবন)';
-    else if (lic.duration === '5m') durLabel = '5 Minutes (৫ মিনিট)';
-    else if (lic.duration === '10m') durLabel = '10 Minutes (১০ মিনিট)';
-    else if (lic.duration === '1h') durLabel = '1 Hour (১ ঘণ্টা)';
-    else if (lic.duration === '2h') durLabel = '2 Hours (২ ঘণ্টা)';
-    else if (lic.duration === '1d' || lic.duration === '24h') durLabel = '1 Day (১ দিন)';
-    else if (lic.duration === '30d') durLabel = '30 Days (৩০ দিন)';
+    let durLabel = '30 Days';
+    if (lic.duration === 'lifetime') durLabel = 'Lifetime';
+    else if (lic.duration === '5m') durLabel = '5 Minutes';
+    else if (lic.duration === '10m') durLabel = '10 Minutes';
+    else if (lic.duration === '1h') durLabel = '1 Hour';
+    else if (lic.duration === '2h') durLabel = '2 Hours';
+    else if (lic.duration === '1d' || lic.duration === '24h') durLabel = '1 Day';
+    else if (lic.duration === '30d') durLabel = '30 Days';
     else if (lic.duration) durLabel = lic.duration;
 
     let devLimit = lic.device_limit !== undefined && lic.device_limit !== null ? Number(lic.device_limit) : 1;
@@ -186,7 +186,7 @@ export const KeyManagerView: React.FC<KeyManagerViewProps> = ({
       devLimit = 0;
     }
     const devLimitLabel = devLimit === 0 || devLimit === -1 || devLimit >= 9999
-      ? 'Unlimited Devices (সীমাহীন ডিভাইস)'
+      ? 'Unlimited Devices'
       : `${devLimit} Device${devLimit > 1 ? 's' : ''}`;
 
     const expiryInfo = lic.first_login_at && lic.exp
@@ -269,37 +269,42 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
       if (resp.ok) {
         const data = await resp.json();
         if (data.success) {
-          showActionToast('✅ Supabase ক্লাউড ডাটাবেস সফলভাবে সংযুক্ত হয়েছে!');
+          showActionToast('✅ Supabase cloud database connected successfully!');
           setShowSupabaseModal(false);
           onRefresh();
         } else {
-          showActionToast('❌ সংযোগে সমস্যা: ' + (data.error || 'চেক করুন'), true);
+          showActionToast('❌ Connection error: ' + (data.error || 'Please check credentials'), true);
         }
       } else {
-        showActionToast('❌ সার্ভারে সংযোগ ব্যর্থ', true);
+        showActionToast('❌ Failed to connect to server', true);
       }
     } catch {
       setIsConnectingSupabase(false);
-      showActionToast('❌ সংযোগ যাচাই ব্যর্থ', true);
+      showActionToast('❌ Connection check failed', true);
     }
   };
 
   const handleCopySql = () => {
     navigator.clipboard.writeText(supabaseSqlSnippet);
     setCopiedSqlStatus(true);
-    showActionToast('Supabase SQL কোড কপি হয়েছে!');
+    showActionToast('Supabase SQL code copied!');
     setTimeout(() => setCopiedSqlStatus(false), 2000);
   };
 
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(text);
-    showActionToast(`কপি হয়েছে: ${text}`);
+    showActionToast(`Copied: ${text}`);
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanTraderId = traderId.trim();
+    if (!cleanTraderId) {
+      showActionToast('❌ Trader ID is required to generate a bound license key!', true);
+      return;
+    }
     setIsSubmitting(true);
 
     let finalDeviceLimit = 1;
@@ -358,14 +363,14 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
     setIsSubmitting(false);
 
     if (success) {
-      const genTraderId = traderId.trim() || undefined;
+      const genTraderId = traderId.trim();
       const genNote = finalNote || undefined;
 
       setCustomKey('');
       setTraderId('');
       setNote('');
       setShowCreateModal(false);
-      showActionToast('✅ নতুন লাইসেন্স তৈরি হয়েছে! কাস্টমার ডেলিভারি মেসেজ প্রস্তুত।');
+      showActionToast('✅ New license created! Customer delivery message ready.');
 
       // Auto-open Customer Delivery Modal with the exact generated TP- key
       setDeliveryLicense({
@@ -378,7 +383,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
       });
       setShowDeliveryModal(true);
     } else {
-      showActionToast('❌ লাইসেন্স তৈরিতে সমস্যা হয়েছে!', true);
+      showActionToast('❌ Failed to create license key!', true);
     }
   };
 
@@ -387,55 +392,55 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
       const success = await supabaseService.resetDevice(key);
       if (success) {
         onRefresh();
-        showActionToast(`ডিভাইস আনলক হয়েছে: ${key}`);
+        showActionToast(`Device unlocked: ${key}`);
       } else {
-        showActionToast('ডিভাইস আনলক ব্যর্থ হয়েছে', true);
+        showActionToast('Failed to unlock device', true);
       }
     } catch (e) {
-      showActionToast('ডিভাইস আনলক ব্যর্থ হয়েছে', true);
+      showActionToast('Failed to unlock device', true);
     }
   };
 
   const getDirectDurationLabel = (durationStr?: string, durationMs?: number): string => {
-    if (!durationStr && !durationMs) return '৩০ দিন';
+    if (!durationStr && !durationMs) return '30 Days';
     const d = (durationStr || '').toLowerCase().trim();
-    if (d === 'lifetime') return 'লাইফটাইম';
-    if (d === '5m' || d === '5min' || d === '5 minutes') return '৫ মিনিট';
-    if (d === '10m' || d === '10min' || d === '10 minutes') return '১০ মিনিট';
-    if (d === '15m' || d === '15min' || d === '15 minutes') return '১৫ মিনিট';
-    if (d === '30m' || d === '30min' || d === '30 minutes') return '৩০ মিনিট';
-    if (d === '1h' || d === '1hour' || d === '1 hour' || d === '60m') return '১ ঘণ্টা';
-    if (d === '2h' || d === '2hours' || d === '2 hours') return '২ ঘণ্টা';
-    if (d === '3h' || d === '3hours' || d === '3 hours') return '৩ ঘণ্টা';
-    if (d === '6h' || d === '6hours' || d === '6 hours') return '৬ ঘণ্টা';
-    if (d === '12h' || d === '12hours' || d === '12 hours') return '১২ ঘণ্টা';
-    if (d === '1d' || d === '24h' || d === '1 day') return '১ দিন (২৪ ঘণ্টা)';
-    if (d === '2d' || d === '2 days') return '২ দিন';
-    if (d === '3d' || d === '3 days') return '৩ দিন';
-    if (d === '7d' || d === '7 days') return '৭ দিন';
-    if (d === '15d' || d === '15 days') return '১৫ দিন';
-    if (d === '30d' || d === '1m' || d === '30 days') return '৩০ দিন';
-    if (d === '60d' || d === '60 days') return '৬০ দিন';
-    if (d === '90d' || d === '90 days') return '৯০ দিন';
-    if (d === '180d' || d === '6m') return '৬ মাস';
-    if (d === '365d' || d === '1y') return '১ বছর';
+    if (d === 'lifetime') return 'Lifetime';
+    if (d === '5m' || d === '5min' || d === '5 minutes') return '5 Minutes';
+    if (d === '10m' || d === '10min' || d === '10 minutes') return '10 Minutes';
+    if (d === '15m' || d === '15min' || d === '15 minutes') return '15 Minutes';
+    if (d === '30m' || d === '30min' || d === '30 minutes') return '30 Minutes';
+    if (d === '1h' || d === '1hour' || d === '1 hour' || d === '60m') return '1 Hour';
+    if (d === '2h' || d === '2hours' || d === '2 hours') return '2 Hours';
+    if (d === '3h' || d === '3hours' || d === '3 hours') return '3 Hours';
+    if (d === '6h' || d === '6hours' || d === '6 hours') return '6 Hours';
+    if (d === '12h' || d === '12hours' || d === '12 hours') return '12 Hours';
+    if (d === '1d' || d === '24h' || d === '1 day') return '1 Day (24h)';
+    if (d === '2d' || d === '2 days') return '2 Days';
+    if (d === '3d' || d === '3 days') return '3 Days';
+    if (d === '7d' || d === '7 days') return '7 Days';
+    if (d === '15d' || d === '15 days') return '15 Days';
+    if (d === '30d' || d === '1m' || d === '30 days') return '30 Days';
+    if (d === '60d' || d === '60 days') return '60 Days';
+    if (d === '90d' || d === '90 days') return '90 Days';
+    if (d === '180d' || d === '6m') return '6 Months';
+    if (d === '365d' || d === '1y') return '1 Year';
 
     const parts = d.split(' ');
     if (parts.length === 2) {
       const val = parts[0];
       const unit = parts[1];
-      if (unit.startsWith('min')) return `${val} মিনিট`;
-      if (unit.startsWith('hour') || unit.startsWith('h')) return `${val} ঘণ্টা`;
-      if (unit.startsWith('day') || unit.startsWith('d')) return `${val} দিন`;
+      if (unit.startsWith('min')) return `${val} Minutes`;
+      if (unit.startsWith('hour') || unit.startsWith('h')) return `${val} Hours`;
+      if (unit.startsWith('day') || unit.startsWith('d')) return `${val} Days`;
     }
 
     if (durationMs && durationMs > 0) {
-      if (durationMs % 86400000 === 0) return `${durationMs / 86400000} দিন`;
-      if (durationMs % 3600000 === 0) return `${durationMs / 3600000} ঘণ্টা`;
-      if (durationMs % 60000 === 0) return `${durationMs / 60000} মিনিট`;
+      if (durationMs % 86400000 === 0) return `${durationMs / 86400000} Days`;
+      if (durationMs % 3600000 === 0) return `${durationMs / 3600000} Hours`;
+      if (durationMs % 60000 === 0) return `${durationMs / 60000} Minutes`;
     }
 
-    return durationStr || '৩০ দিন';
+    return durationStr || '30 Days';
   };
 
   const formatRemaining = (
@@ -445,27 +450,27 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
     durationMs?: number
   ): { text: string; isExpired: boolean; notStarted?: boolean } => {
     if (durationStr === 'lifetime' || (exp === null && firstLoginAt)) {
-      return { text: 'লাইফটাইম', isExpired: false };
+      return { text: 'Lifetime', isExpired: false };
     }
     if (!firstLoginAt && (exp === null || exp === undefined)) {
       return { text: getDirectDurationLabel(durationStr, durationMs), isExpired: false, notStarted: true };
     }
     if (!exp) {
-      return { text: 'লাইফটাইম', isExpired: false };
+      return { text: 'Lifetime', isExpired: false };
     }
     const diff = exp - Date.now();
     if (diff <= 0) {
-      return { text: 'মেয়াদ শেষ', isExpired: true };
+      return { text: 'Expired', isExpired: true };
     }
     const days = Math.floor(diff / 86400000);
     const hours = Math.floor((diff % 86400000) / 3600000);
     const mins = Math.floor((diff % 3600000) / 60000);
     const secs = Math.floor((diff % 60000) / 1000);
 
-    if (days > 0) return { text: `${days} দিন ${hours} ঘণ্টা বাকি`, isExpired: false };
-    if (hours > 0) return { text: `${hours} ঘণ্টা ${mins} মি. বাকি`, isExpired: false };
-    if (mins > 0) return { text: `${mins} মিনিট ${secs} সে. বাকি`, isExpired: false };
-    return { text: `${secs} সেকেন্ড বাকি`, isExpired: false };
+    if (days > 0) return { text: `${days}d ${hours}h left`, isExpired: false };
+    if (hours > 0) return { text: `${hours}h ${mins}m left`, isExpired: false };
+    if (mins > 0) return { text: `${mins}m ${secs}s left`, isExpired: false };
+    return { text: `${secs}s left`, isExpired: false };
   };
 
   // Filter keys
@@ -511,7 +516,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         <div className="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-cyan-400/35 rounded-2xl p-3 sm:p-4 shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div className="flex items-center justify-between text-cyan-200/80 text-[11px] sm:text-xs mb-0.5 sm:mb-1 font-semibold">
-            <span className="truncate">মোট কী (Total)</span>
+            <span className="truncate">Total Keys</span>
             <div className="p-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 shadow-inner">
               <KeyRound className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300 shrink-0" />
             </div>
@@ -519,42 +524,42 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           <div className="text-xl sm:text-2xl font-black text-white font-mono tracking-tight">{keys.length}</div>
           <div className="text-[10px] sm:text-[11px] text-cyan-400/90 mt-1 flex items-center gap-1 truncate font-medium">
             <RefreshCw className="w-3 h-3 cursor-pointer hover:rotate-180 transition shrink-0 text-cyan-300" onClick={onRefresh} />
-            <span className="truncate">সুপাবেস ডাটাবেস</span>
+            <span className="truncate">Supabase Database</span>
           </div>
         </div>
 
         <div className="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-emerald-400/35 rounded-2xl p-3 sm:p-4 shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div className="flex items-center justify-between text-emerald-200/80 text-[11px] sm:text-xs mb-0.5 sm:mb-1 font-semibold">
-            <span className="truncate">সক্রিয় কী (Active)</span>
+            <span className="truncate">Active Keys</span>
             <div className="p-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 shadow-inner">
               <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300 shrink-0" />
             </div>
           </div>
           <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono tracking-tight">{activeCount}</div>
-          <div className="text-[10px] sm:text-[11px] text-emerald-300/80 mt-1 truncate font-medium">ভ্যালিড ও লাইভ</div>
+          <div className="text-[10px] sm:text-[11px] text-emerald-300/80 mt-1 truncate font-medium">Valid & Live</div>
         </div>
 
         <div className="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-amber-400/35 rounded-2xl p-3 sm:p-4 shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div className="flex items-center justify-between text-amber-200/80 text-[11px] sm:text-xs mb-0.5 sm:mb-1 font-semibold">
-            <span className="truncate">লকড ডিভাইস</span>
+            <span className="truncate">Locked Devices</span>
             <div className="p-1 rounded-lg bg-amber-500/20 border border-amber-400/40 shadow-inner">
               <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
             </div>
           </div>
           <div className="text-xl sm:text-2xl font-black text-amber-400 font-mono tracking-tight">{lockedDeviceCount}</div>
-          <div className="text-[10px] sm:text-[11px] text-amber-300/80 mt-1 truncate font-medium">ডিভাইসে আবদ্ধ</div>
+          <div className="text-[10px] sm:text-[11px] text-amber-300/80 mt-1 truncate font-medium">Device Bound</div>
         </div>
 
         <div 
           onClick={openSupabaseModal}
           className="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-cyan-400/35 hover:border-cyan-300/80 rounded-2xl p-3 sm:p-4 shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)] cursor-pointer transition group"
-          title="Supabase ডাটাবেস সেটিংস দেখতে ক্লিক করুন"
+          title="Click to view Supabase database settings"
         >
           <div className="flex items-center justify-between text-cyan-200/80 text-[11px] sm:text-xs mb-0.5 sm:mb-1 font-semibold">
-            <span className="truncate">স্টোরেজ</span>
+            <span className="truncate">Storage</span>
             <div className="flex items-center gap-1">
               <Database className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition shrink-0" />
-              <span className="text-[9px] sm:text-[10px] text-cyan-300 font-bold group-hover:underline">সেটিংস</span>
+              <span className="text-[9px] sm:text-[10px] text-cyan-300 font-bold group-hover:underline">Settings</span>
             </div>
           </div>
           <div className="text-sm sm:text-base font-bold text-white truncate flex items-center gap-1.5">
@@ -562,7 +567,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             <span className="truncate">{isSupabaseActive ? 'Supabase' : 'Server Memory'}</span>
           </div>
           <div className="text-[10px] sm:text-[11px] text-cyan-300 mt-1 flex items-center justify-between font-medium">
-            <span className="truncate">{isSupabaseActive ? 'লাইভ কানেক্টেড' : 'কানেক্ট করুন'}</span>
+            <span className="truncate">{isSupabaseActive ? 'Live Connected' : 'Connect Now'}</span>
             <ExternalLink className="w-3 h-3 text-cyan-400/70 group-hover:text-cyan-300 shrink-0" />
           </div>
         </div>
@@ -577,15 +582,15 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-xs sm:text-sm font-black text-white flex items-center gap-1.5 font-['Orbitron',sans-serif]">
-                <span>এডমিন কন্ট্রোল অ্যাপ (WebAPK)</span>
+                <span>Admin Control App (WebAPK)</span>
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-bold flex items-center gap-1 shadow-sm">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>লাইভ ডাটাবেজ</span>
+                <span>Live Database</span>
               </span>
             </div>
             <p className="text-[11px] text-cyan-100/70 mt-0.5">
-              লাইসেন্স কি তৈরি, ব্লক ও রিচার্জ করার জন্য অ্যাডমিন ফোন অ্যাপ।
+              Mobile admin app for creating, blocking, and extending license keys.
             </p>
           </div>
         </div>
@@ -596,7 +601,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-xs border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.4),inset_0_1px_1px_rgba(255,255,255,0.5)] hover:brightness-110 active:translate-y-0.5 flex items-center justify-center gap-2 transition cursor-pointer"
           >
             <Download className="w-4 h-4 stroke-[2.5]" />
-            <span>{isAppInstalled ? '✅ এডমিন অ্যাপ ইনস্টল্ড' : '১-ক্লিকে Admin অ্যাপ ইনস্টল'}</span>
+            <span>{isAppInstalled ? '✅ Admin App Installed' : '1-Click Install Admin App'}</span>
           </button>
         </div>
       </div>
@@ -618,7 +623,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <h3 className="text-xs sm:text-sm font-black text-white font-['Orbitron',sans-serif]">
-                বট মেইনটেনেন্স মোড
+                Bot Maintenance Mode
               </h3>
               <span className={`px-2 py-0.2 rounded-full text-[9px] font-black border uppercase tracking-wider flex items-center gap-1 shadow-sm ${
                 maintenanceMode
@@ -626,13 +631,13 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
               }`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${maintenanceMode ? 'bg-red-500 animate-ping' : 'bg-emerald-400'}`} />
-                <span>{maintenanceMode ? 'অন (Maintenance)' : 'অফ (সচল)'}</span>
+                <span>{maintenanceMode ? 'ON (Maintenance)' : 'OFF (Active)'}</span>
               </span>
             </div>
             <p className="text-[11px] text-cyan-100/70 mt-0.5 leading-snug">
               {maintenanceMode
-                ? '🔴 এই মোড চালু রয়েছে! ইউজারের বটে ক্লিক করলে "Bot In Maintenance" দেখাবে।'
-                : '🟢 সাধারণ অবস্থা: অন করলে বট চালু হওয়া বন্ধ হয়ে মেইনটেনেন্স মেসেজ দেখাবে।'}
+                ? '🔴 Maintenance mode is active! Clicking the bot shows "Bot In Maintenance" to users.'
+                : '🟢 Normal status: Enabling this pauses bot launches and displays a maintenance notice.'}
             </p>
           </div>
         </div>
@@ -651,7 +656,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             {isTogglingMaintenance ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
             ) : (
-              <span>{maintenanceMode ? '🟢 মেইনটেনেন্স বন্ধ করুন' : '🔴 মেইনটেনেন্স মোড অন করুন'}</span>
+              <span>{maintenanceMode ? '🟢 Disable Maintenance' : '🔴 Enable Maintenance'}</span>
             )}
           </button>
         </div>
@@ -666,7 +671,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           className="w-full py-3 sm:py-2.5 px-4 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-xs sm:text-xs border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.55),inset_0_-2px_0_rgba(0,0,0,0.35)] hover:brightness-110 active:translate-y-0.5 flex items-center justify-center gap-2 transition cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[3]" />
-          <span>নতুন VIP কী তৈরি করুন (Create Key)</span>
+          <span>Create New VIP Key</span>
         </button>
 
         {/* Search and Mobile Segmented Filter Tabs */}
@@ -675,7 +680,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             <Search className="w-4 h-4 text-cyan-400/80 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="কী, ডিভাইস বা ট্রেডার আইডি দিয়ে খুঁজুন..."
+              placeholder="Search by key, device, or Trader UID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-[#070b22]/95 border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 text-xs text-cyan-100 placeholder-cyan-400/40 outline-none focus:border-cyan-300 transition shadow-[inset_0_2px_6px_rgba(0,0,0,0.8),0_1px_0_rgba(255,255,255,0.08)]"
@@ -701,7 +706,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     : 'bg-gradient-to-b from-[#182352]/80 to-[#0b112c]/90 text-cyan-100/70 hover:text-white border-t-white/15 border-b-black/80 shadow-[0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.15)]'
                 }`}
               >
-                সব ({keys.length})
+                All ({keys.length})
               </button>
               <button
                 onClick={() => setFilterStatus('active')}
@@ -711,7 +716,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     : 'bg-gradient-to-b from-[#182352]/80 to-[#0b112c]/90 text-cyan-100/70 hover:text-white border-t-white/15 border-b-black/80 shadow-[0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.15)]'
                 }`}
               >
-                সক্রিয় ({activeCount})
+                Active ({activeCount})
               </button>
               <button
                 onClick={() => setFilterStatus('blocked')}
@@ -721,7 +726,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     : 'bg-gradient-to-b from-[#182352]/80 to-[#0b112c]/90 text-cyan-100/70 hover:text-white border-t-white/15 border-b-black/80 shadow-[0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.15)]'
                 }`}
               >
-                ব্লকড
+                Blocked
               </button>
               <button
                 onClick={() => setFilterStatus('expired')}
@@ -731,7 +736,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     : 'bg-gradient-to-b from-[#182352]/80 to-[#0b112c]/90 text-cyan-100/70 hover:text-white border-t-white/15 border-b-black/80 shadow-[0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.15)]'
                 }`}
               >
-                মেয়াদ শেষ
+                Expired
               </button>
             </div>
 
@@ -739,7 +744,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             <div className="flex items-center gap-1.5 shrink-0 border-l border-cyan-500/30 pl-2 ml-1">
               <button
                 onClick={() => setMobileViewMode('grid2')}
-                title="২টি পাশাপাশি (Default Mobile Grid)"
+                title="2-Column Grid (Default Mobile Grid)"
                 className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition flex items-center gap-1 border-t border-b-2 active:translate-y-0.5 ${
                   mobileViewMode === 'grid2'
                     ? 'bg-gradient-to-b from-cyan-400 to-blue-600 text-[#050b1e] border-t-white/60 border-b-black/80 shadow-md'
@@ -747,11 +752,11 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>২টি</span>
+                <span>2 Col</span>
               </button>
               <button
                 onClick={() => setMobileViewMode('grid3')}
-                title="৩টি পাশাপাশি (Mini Grid)"
+                title="3-Column Mini Grid"
                 className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition flex items-center gap-1 border-t border-b-2 active:translate-y-0.5 ${
                   mobileViewMode === 'grid3'
                     ? 'bg-gradient-to-b from-cyan-400 to-blue-600 text-[#050b1e] border-t-white/60 border-b-black/80 shadow-md'
@@ -759,11 +764,11 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>৩টি</span>
+                <span>3 Col</span>
               </button>
               <button
                 onClick={() => setMobileViewMode('compact')}
-                title="১টি বক্স (Full Width List)"
+                title="1-Column Full Width List"
                 className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition flex items-center gap-1 border-t border-b-2 active:translate-y-0.5 ${
                   mobileViewMode === 'compact'
                     ? 'bg-gradient-to-b from-cyan-400 to-blue-600 text-[#050b1e] border-t-white/60 border-b-black/80 shadow-md'
@@ -771,7 +776,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 }`}
               >
                 <List className="w-3.5 h-3.5" />
-                <span>১টি</span>
+                <span>1 Col</span>
               </button>
             </div>
           </div>
@@ -790,7 +795,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
       >
         {filteredKeys.length === 0 ? (
           <div className="col-span-full py-12 text-center text-cyan-200/60 text-xs bg-gradient-to-b from-[#182356]/60 via-[#0e163d]/70 to-[#080d26]/80 backdrop-blur-xl rounded-2xl border-t border-t-white/20 border-b border-b-black/80 border-x border-cyan-400/25 shadow-lg">
-            কোনো লাইসেন্স কি পাওয়া যায়নি
+            No license keys found
           </div>
         ) : (
           filteredKeys.map((k) => {
@@ -851,7 +856,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       }`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${!k.active ? 'bg-red-400' : remaining.isExpired ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'}`} />
-                      <span>{!k.active ? 'ব্লক' : remaining.isExpired ? 'শেষ' : 'সক্রিয়'}</span>
+                      <span>{!k.active ? 'Blocked' : remaining.isExpired ? 'Expired' : 'Active'}</span>
                     </span>
                   </div>
 
@@ -859,7 +864,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   <div
                     onClick={() => handleCopy(k.key)}
                     className="bg-gradient-to-b from-[#0a102c]/95 via-[#070b20]/98 to-[#040714] hover:from-[#0d163d] hover:to-[#070c24] p-2 rounded-xl border-t border-t-cyan-300/40 border-b-2 border-b-black/90 border-x border-cyan-500/30 hover:border-cyan-300 flex flex-col gap-1.5 mb-2 cursor-pointer transition active:scale-[0.98] group shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_4px_12px_rgba(0,0,0,0.5)]"
-                    title="ট্যাপ করে কপি করুন"
+                    title="Tap to copy key"
                   >
                     <div className="flex items-center justify-between gap-1 text-[8.5px] sm:text-[9.5px] text-cyan-300/70 font-semibold font-mono">
                       <span className="flex items-center gap-1 text-cyan-300">
@@ -872,7 +877,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                           : 'text-cyan-200 bg-cyan-500/20 border-t-cyan-400/40 border-x-cyan-500/30'
                       }`}>
                         {copiedKey === k.key ? <Check className="w-2.5 h-2.5 stroke-[3]" /> : <Copy className="w-2.5 h-2.5" />}
-                        <span>{copiedKey === k.key ? 'কপি হয়েছে' : 'কপি'}</span>
+                        <span>{copiedKey === k.key ? 'Copied' : 'Copy'}</span>
                       </span>
                     </div>
                     <div className="text-emerald-400 group-hover:text-cyan-200 font-mono font-black text-[11px] sm:text-[12px] tracking-wider break-all select-all leading-snug">
@@ -884,7 +889,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   <div className="flex items-center justify-between text-[9px] sm:text-[10px] text-gray-200 px-1.5 mb-2 bg-[#090e28]/80 py-1 rounded-xl border-t border-t-white/10 border-b border-b-black/80 border-x border-cyan-500/20 shadow-inner">
                     <div className="flex items-center gap-1 min-w-0 truncate mr-1">
                       <Clock className="w-3 h-3 text-cyan-400 shrink-0" />
-                      <span className="text-cyan-300/70 text-[8.5px] sm:text-[9.5px]">বাকি:</span>
+                      <span className="text-cyan-300/70 text-[8.5px] sm:text-[9.5px]">Left:</span>
                       <b className={`font-mono text-[9px] sm:text-[10px] font-bold truncate ${remaining.isExpired ? 'text-red-400' : remaining.notStarted ? 'text-cyan-300' : 'text-emerald-400'}`}>
                         {remaining.text}
                       </b>
@@ -898,7 +903,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       {isBound && (
                         <button
                           onClick={() => handleResetDevice(k.key)}
-                          title="ডিভাইস আনলক করুন"
+                          title="Unlock device binding"
                           className="p-1 text-cyan-400 hover:text-white bg-slate-800/80 rounded-lg transition border border-cyan-500/30"
                         >
                           <RotateCcw className="w-2.5 h-2.5" />
@@ -909,8 +914,8 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
 
                   {(k.trader_id || k.note) && (
                     <div className="text-[8.5px] sm:text-[9.5px] text-cyan-200/70 px-1 pb-1 flex items-center gap-2 truncate font-mono">
-                      {k.trader_id && <span className="text-amber-300 font-mono font-semibold truncate">ID: {k.trader_id}</span>}
-                      {k.note && <span className="text-cyan-300/70 truncate italic font-sans">নোট: {k.note}</span>}
+                      {k.trader_id && <span className="text-amber-300 font-mono font-semibold truncate">UID: {k.trader_id}</span>}
+                      {k.note && <span className="text-cyan-300/70 truncate italic font-sans">Note: {k.note}</span>}
                     </div>
                   )}
                 </div>
@@ -921,7 +926,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   <button
                     onClick={async () => {
                       await onToggleActive(k.key, k.active);
-                      showActionToast(k.active ? 'কী ব্লক করা হয়েছে' : 'কী আনব্লক করা হয়েছে');
+                      showActionToast(k.active ? 'Key blocked' : 'Key unblocked');
                     }}
                     className={`h-7 sm:h-8 rounded-xl font-black text-[9.5px] sm:text-[10.5px] flex items-center justify-center gap-1 transition active:translate-y-0.5 cursor-pointer border-t border-b-2 border-b-black/90 shadow-md ${
                       k.active
@@ -930,7 +935,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     }`}
                   >
                     <Ban className="w-3 h-3" />
-                    <span>{k.active ? 'ব্লক' : 'আনব্লক'}</span>
+                    <span>{k.active ? 'Block' : 'Unblock'}</span>
                   </button>
 
                   {/* Row 1, Col 2: Custom Extend Duration */}
@@ -941,10 +946,10 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       setExtendCustomUnit('hours');
                     }}
                     className="h-7 sm:h-8 rounded-xl bg-gradient-to-b from-cyan-500/30 via-cyan-950/80 to-blue-950 text-cyan-200 hover:brightness-110 font-black text-[9.5px] sm:text-[10.5px] border-t border-t-cyan-300/50 border-b-2 border-b-black/90 border-x border-cyan-400/40 flex items-center justify-center gap-1 transition active:translate-y-0.5 cursor-pointer shadow-md"
-                    title="কাস্টম মেয়াদ বৃদ্ধি করুন (মিনিট/ঘণ্টা/দিন)"
+                    title="Extend duration (Minutes/Hours/Days)"
                   >
                     <Clock className="w-3 h-3 text-cyan-400" />
-                    <span>+মেয়াদ</span>
+                    <span>+Extend</span>
                   </button>
 
                   {/* Row 2, Col 1: Delivery Message */}
@@ -954,23 +959,23 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       setShowDeliveryModal(true);
                     }}
                     className="h-6 sm:h-7 rounded-xl bg-gradient-to-b from-[#1b2554]/80 to-[#0e163b]/90 hover:brightness-110 text-cyan-300 font-black text-[8.5px] sm:text-[9.5px] border-t border-t-white/20 border-b-2 border-b-black/90 border-x border-cyan-500/30 flex items-center justify-center gap-1 transition active:translate-y-0.5 cursor-pointer shadow-md"
-                    title="কাস্টমার ডেলিভারি মেসেজ"
+                    title="Customer Delivery Message"
                   >
                     <Send className="w-3 h-3 text-cyan-400" />
-                    <span>মেসেজ</span>
+                    <span>Message</span>
                   </button>
 
                   {/* Row 2, Col 2: Delete */}
                   <button
                     onClick={async () => {
                       await onDeleteKey(k.key);
-                      showActionToast('কী ডিলিট করা হয়েছে');
+                      showActionToast('License key deleted');
                     }}
                     className="h-6 sm:h-7 rounded-xl bg-gradient-to-b from-rose-950/40 via-red-950/70 to-black hover:brightness-110 text-red-400 font-black text-[8.5px] sm:text-[9.5px] border-t border-t-red-400/30 border-b-2 border-b-black/90 border-x border-red-500/30 flex items-center justify-center gap-1 transition active:translate-y-0.5 cursor-pointer shadow-md"
-                    title="লাইসেন্স ডিলিট করুন"
+                    title="Delete license key"
                   >
                     <Trash2 className="w-3 h-3" />
-                    <span>ডিলিট</span>
+                    <span>Delete</span>
                   </button>
                 </div>
               </div>
@@ -978,7 +983,6 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           })
         )}
       </div>
-      {/* ⏱️ CUSTOM DURATION EXTENDER MODAL (User Requirement 2: মিনিট/ঘণ্টা/দিন কাস্টমভাবে মেয়াদ বৃদ্ধি) */}
       {/* ⏱️ CUSTOM DURATION EXTENDER MODAL (Cosmic Glassmorphism + Soft 3D + Bevel/Depth) */}
       {extendModalKey && (
         <div className="fixed inset-0 bg-[#060a1e]/75 backdrop-blur-2xl z-[999997] flex items-center justify-center p-4">
@@ -988,7 +992,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 <div className="p-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 shadow-inner">
                   <Clock className="w-5 h-5 text-cyan-300" />
                 </div>
-                <h3 className="text-sm font-black text-white font-['Orbitron',sans-serif]">কাস্টম মেয়াদ বৃদ্ধি করুন</h3>
+                <h3 className="text-sm font-black text-white font-['Orbitron',sans-serif]">Extend Custom Duration</h3>
               </div>
               <button
                 onClick={() => setExtendModalKey(null)}
@@ -1008,17 +1012,17 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
 
             {/* Quick 1-Tap Presets */}
             <div>
-              <label className="text-cyan-200/90 text-xs block mb-1.5 font-bold">⚡ কুইক প্রেসীট (Quick Presets):</label>
+              <label className="text-cyan-200/90 text-xs block mb-1.5 font-bold">⚡ Quick Presets:</label>
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { label: '১৫ মি.', val: 15, unit: 'minutes' as const },
-                  { label: '৩০ মি.', val: 30, unit: 'minutes' as const },
-                  { label: '১ ঘণ্টা', val: 1, unit: 'hours' as const },
-                  { label: '২ ঘণ্টা', val: 2, unit: 'hours' as const },
-                  { label: '৬ ঘণ্টা', val: 6, unit: 'hours' as const },
-                  { label: '১ দিন', val: 1, unit: 'days' as const },
-                  { label: '৭ দিন', val: 7, unit: 'days' as const },
-                  { label: '৩০ দিন', val: 30, unit: 'days' as const },
+                  { label: '15m', val: 15, unit: 'minutes' as const },
+                  { label: '30m', val: 30, unit: 'minutes' as const },
+                  { label: '1h', val: 1, unit: 'hours' as const },
+                  { label: '2h', val: 2, unit: 'hours' as const },
+                  { label: '6h', val: 6, unit: 'hours' as const },
+                  { label: '1d', val: 1, unit: 'days' as const },
+                  { label: '7d', val: 7, unit: 'days' as const },
+                  { label: '30d', val: 30, unit: 'days' as const },
                 ].map((preset) => (
                   <button
                     key={preset.label}
@@ -1041,10 +1045,10 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
 
             {/* Custom Inputs: Number + Unit Selector */}
             <div className="bg-[#090e28]/90 p-3 rounded-2xl border-t border-t-white/15 border-b-2 border-b-black/90 border-x border-cyan-500/25 space-y-2 shadow-inner">
-              <label className="text-cyan-200 text-xs block font-bold">🛠️ কাস্টম মেয়াদ নির্ধারণ:</label>
+              <label className="text-cyan-200 text-xs block font-bold">🛠️ Custom Duration:</label>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <span className="text-[10px] text-cyan-300/70 block mb-1 font-medium">পরিমাণ (Amount):</span>
+                  <span className="text-[10px] text-cyan-300/70 block mb-1 font-medium">Amount:</span>
                   <input
                     type="number"
                     min="1"
@@ -1054,15 +1058,15 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   />
                 </div>
                 <div>
-                  <span className="text-[10px] text-cyan-300/70 block mb-1 font-medium">একক (Unit):</span>
+                  <span className="text-[10px] text-cyan-300/70 block mb-1 font-medium">Unit:</span>
                   <select
                     value={extendCustomUnit}
                     onChange={(e) => setExtendCustomUnit(e.target.value as any)}
                     className="w-full px-3 py-2 rounded-xl bg-[#070b22] border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 text-white font-bold text-xs outline-none focus:border-cyan-300 shadow-inner"
                   >
-                    <option value="minutes">মিনিট (Minutes)</option>
-                    <option value="hours">ঘণ্টা (Hours)</option>
-                    <option value="days">দিন (Days)</option>
+                    <option value="minutes">Minutes</option>
+                    <option value="hours">Hours</option>
+                    <option value="days">Days</option>
                   </select>
                 </div>
               </div>
@@ -1075,7 +1079,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 onClick={() => setExtendModalKey(null)}
                 className="flex-1 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-cyan-200 text-xs font-bold transition border border-white/10"
               >
-                বাতিল
+                Cancel
               </button>
               <button
                 type="button"
@@ -1086,11 +1090,11 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   const success = await onExtend(extendModalKey.key, extendCustomVal, extendCustomUnit);
                   setIsExtendingNow(false);
                   if (success) {
-                    const unitName = extendCustomUnit === 'minutes' ? 'মিনিট' : extendCustomUnit === 'hours' ? 'ঘণ্টা' : 'দিন';
-                    showActionToast(`✅ মেয়াদ সফলভাবে +${extendCustomVal} ${unitName} বৃদ্ধি করা হয়েছে!`);
+                    const unitName = extendCustomUnit === 'minutes' ? 'minute(s)' : extendCustomUnit === 'hours' ? 'hour(s)' : 'day(s)';
+                    showActionToast(`✅ Duration extended by +${extendCustomVal} ${unitName}!`);
                     setExtendModalKey(null);
                   } else {
-                    showActionToast('মেয়াদ বৃদ্ধি ব্যর্থ হয়েছে!', true);
+                    showActionToast('Failed to extend duration!', true);
                   }
                 }}
                 className="flex-2 py-2.5 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-xs border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.4),inset_0_1px_1px_rgba(255,255,255,0.5)] transition active:translate-y-0.5 flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1100,7 +1104,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 ) : (
                   <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
                 )}
-                <span>মেয়াদ বৃদ্ধি নিশ্চিত করুন</span>
+                <span>Confirm Extension</span>
               </button>
             </div>
           </div>
@@ -1119,7 +1123,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 <div className="p-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 shadow-inner">
                   <KeyRound className="w-5 h-5 text-cyan-300" />
                 </div>
-                <h3 className="text-sm font-black text-white font-['Orbitron',sans-serif]">নতুন VIP লাইসেন্স তৈরি</h3>
+                <h3 className="text-sm font-black text-white font-['Orbitron',sans-serif]">Create New VIP License</h3>
               </div>
               <button
                 onClick={() => setShowCreateModal(false)}
@@ -1131,10 +1135,10 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
 
             <form onSubmit={handleCreateSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="text-cyan-200/90 block mb-1 font-bold">কাস্টম কী কোড (ঐচ্ছিক):</label>
+                <label className="text-cyan-200/90 block mb-1 font-bold">Custom Key Code (Optional):</label>
                 <input
                   type="text"
-                  placeholder="ফাঁকা রাখলে অটোমেটিক TP-VIP-30D-... কোড তৈরি হবে"
+                  placeholder="Leave blank to auto-generate TP-VIP-30D-..."
                   value={customKey}
                   onChange={(e) => setCustomKey(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-cyan-300 font-mono outline-none focus:border-cyan-400"
@@ -1142,25 +1146,25 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
               </div>
 
               <div>
-                <label className="text-gray-300 block mb-1 font-medium">লাইসেন্স টিয়ার:</label>
+                <label className="text-gray-300 block mb-1 font-medium">License Tier:</label>
                 <select
                   value={selectedTier}
                   onChange={(e) => setSelectedTier(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white outline-none focus:border-cyan-400"
                 >
-                  <option value="VIP">VIP (ফুল ফিচার)</option>
-                  <option value="PRO">PRO (প্রো)</option>
-                  <option value="TRIAL">TRIAL (ট্রায়াল)</option>
-                  <option value="LIFETIME">LIFETIME (আজীবন)</option>
+                  <option value="VIP">VIP (Full Features)</option>
+                  <option value="PRO">PRO (Pro)</option>
+                  <option value="TRIAL">TRIAL (Trial)</option>
+                  <option value="LIFETIME">LIFETIME (Unlimited)</option>
                 </select>
               </div>
 
               {/* ⏱️ TIME LIMIT SELECTION (5m, 10m, 1h, 2h, 1d, 30d, Lifetime, Custom) */}
               <div className="bg-slate-900/80 p-3 rounded-xl border border-cyan-500/30 space-y-2">
                 <label className="text-gray-300 block font-medium flex items-center justify-between">
-                  <span>⏱️ লাইসেন্স মেয়াদ (Duration):</span>
+                  <span>⏱️ License Duration:</span>
                   <span className="text-[10px] text-cyan-300 font-bold">
-                    {timePreset === 'custom' ? `${customValue} ${customUnit === 'minutes' ? 'মিনিট' : customUnit === 'hours' ? 'ঘণ্টা' : customUnit === 'days' ? 'দিন' : 'লাইফটাইম'}` : getDirectDurationLabel(timePreset)}
+                    {timePreset === 'custom' ? `${customValue} ${customUnit === 'minutes' ? 'Minutes' : customUnit === 'hours' ? 'Hours' : customUnit === 'days' ? 'Days' : 'Lifetime'}` : getDirectDurationLabel(timePreset)}
                   </span>
                 </label>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1171,7 +1175,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === '5m' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    ⚡ ৫ মিনিট
+                    ⚡ 5 Min
                   </button>
                   <button
                     type="button"
@@ -1180,7 +1184,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === '10m' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    ⏱️ ১০ মিনিট
+                    ⏱️ 10 Min
                   </button>
                   <button
                     type="button"
@@ -1189,7 +1193,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === '1h' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    ⏳ ১ ঘণ্টা
+                    ⏳ 1 Hour
                   </button>
                   <button
                     type="button"
@@ -1198,7 +1202,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === '2h' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    ⏳ ২ ঘণ্টা
+                    ⏳ 2 Hours
                   </button>
                   <button
                     type="button"
@@ -1207,7 +1211,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === '1d' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    📅 ১ দিন
+                    📅 1 Day
                   </button>
                   <button
                     type="button"
@@ -1216,7 +1220,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === '30d' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    📅 ৩০ দিন
+                    📅 30 Days
                   </button>
                   <button
                     type="button"
@@ -1225,7 +1229,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === 'lifetime' ? 'bg-purple-500 text-white' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    ♾️ লাইফটাইম
+                    ♾️ Lifetime
                   </button>
                   <button
                     type="button"
@@ -1234,7 +1238,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       timePreset === 'custom' ? 'bg-cyan-500 text-[#070D1E]' : 'bg-slate-950 text-gray-300 hover:text-white border border-slate-800'
                     }`}
                   >
-                    🛠️ কাস্টম
+                    🛠️ Custom
                   </button>
                 </div>
 
@@ -1244,7 +1248,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       <input
                         type="number"
                         min="1"
-                        placeholder="সংখ্যা (উদা: ২, ১৫)"
+                        placeholder="Value (e.g. 2, 15)"
                         value={customValue}
                         onChange={(e) => setCustomValue(e.target.value)}
                         className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono outline-none focus:border-cyan-400"
@@ -1255,10 +1259,10 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                       onChange={(e: any) => setCustomUnit(e.target.value)}
                       className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-cyan-300 font-bold outline-none focus:border-cyan-400 col-span-1"
                     >
-                      <option value="minutes">মিনিট (Minutes)</option>
-                      <option value="hours">ঘণ্টা (Hours)</option>
-                      <option value="days">দিন (Days)</option>
-                      <option value="lifetime">লাইফটাইম (Lifetime)</option>
+                      <option value="minutes">Minutes</option>
+                      <option value="hours">Hours</option>
+                      <option value="days">Days</option>
+                      <option value="lifetime">Lifetime</option>
                     </select>
                   </div>
                 )}
@@ -1267,7 +1271,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
               {/* 📱 DEVICE LIMIT SELECTION (1, 2, 3, Custom, Unlimited) */}
               <div className="bg-slate-900/80 p-3 rounded-xl border border-cyan-500/30 space-y-2">
                 <label className="text-gray-300 block font-medium flex items-center justify-between">
-                  <span>📱 ডিভাইস লিমিট (Device Limit):</span>
+                  <span>📱 Device Limit:</span>
                   <span className="text-[10px] text-amber-400 font-bold">
                     {deviceLimitMode === 'unlimited' ? 'Unlimited Devices' : deviceLimitMode === 'custom' ? `${customDeviceLimit} Devices` : `${deviceLimitMode} Device`}
                   </span>
@@ -1343,7 +1347,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     <input
                       type="number"
                       min="1"
-                      placeholder="সর্বোচ্চ অনুমোদিত ডিভাইস সংখ্যা (যেমন: 4, 5, 10)"
+                      placeholder="Max allowed devices (e.g. 4, 5, 10)"
                       value={customDeviceLimit}
                       onChange={(e) => setCustomDeviceLimit(e.target.value)}
                       className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-amber-400 font-mono outline-none focus:border-cyan-400"
@@ -1353,21 +1357,22 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
               </div>
 
               <div>
-                <label className="text-gray-300 block mb-1">ট্রেডার আইডি (ঐচ্ছিক, নির্দিষ্ট আইডিতে লক করতে):</label>
+                <label className="text-amber-300 block mb-1 font-bold">Trader UID (Required - Bound to Broker Account):</label>
                 <input
                   type="text"
-                  placeholder="উদা: 84920184"
+                  required
+                  placeholder="e.g. 84920184"
                   value={traderId}
                   onChange={(e) => setTraderId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-amber-400 font-mono outline-none focus:border-cyan-400"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-amber-400 font-mono outline-none focus:border-cyan-400"
                 />
               </div>
 
               <div>
-                <label className="text-gray-300 block mb-1">নোট / ক্লায়েন্ট নাম (ঐচ্ছিক):</label>
+                <label className="text-gray-300 block mb-1">Note / Client Name (Optional):</label>
                 <input
                   type="text"
-                  placeholder="উদা: রহিম ভাই - Quotex VIP"
+                  placeholder="e.g. Client Name - Quotex VIP"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white outline-none focus:border-cyan-400"
@@ -1381,7 +1386,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                   className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-[#070D1E] font-black text-xs shadow-md hover:brightness-110 active:scale-98 transition disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>{isSubmitting ? 'তৈরি হচ্ছে...' : 'জেনারেট ও লাইসেন্স ডেলিভারি তৈরি'}</span>
+                  <span>{isSubmitting ? 'Creating...' : 'Generate Key & Delivery Message'}</span>
                 </button>
               </div>
             </form>
@@ -1403,10 +1408,10 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 </div>
                 <div>
                   <h3 className="text-white font-black text-sm sm:text-lg font-['Orbitron',sans-serif]">
-                    Supabase ডাটাবেস সেটিংস
+                    Supabase Database Settings
                   </h3>
                   <p className="text-[11px] sm:text-xs text-cyan-200/70">
-                    SQL কোড রান করুন ও প্রজেক্ট তথ্য দিয়ে পার্মানেন্টলি কানেক্ট করুন
+                    Run the SQL schema and enter your project credentials to connect permanently
                   </p>
                 </div>
               </div>
@@ -1427,7 +1432,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
               <div className="flex items-center gap-2">
                 <span className={`w-2.5 h-2.5 rounded-full ${isSupabaseActive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                 <span className="font-bold">
-                  {isSupabaseActive ? 'Supabase ক্লাউড ডাটাবেস বর্তমানে সংযুক্ত রয়েছে!' : 'বর্তমানে লোকাল সিকিউর মেমরিতে চলছে (Supabase কানেক্ট করুন)'}
+                  {isSupabaseActive ? 'Supabase Cloud Database is currently connected!' : 'Currently running in local memory (connect Supabase)'}
                 </span>
               </div>
               <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-black/40">
@@ -1440,19 +1445,19 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-cyan-400 text-xs font-bold">
                   <Terminal className="w-4 h-4" />
-                  <span>১ম ধাপ: Supabase SQL Editor-এ রান করার জন্য ১০০% নির্ভুল SQL কোড:</span>
+                  <span>Step 1: Verified SQL code to run in Supabase SQL Editor:</span>
                 </div>
                 <button
                   onClick={handleCopySql}
                   className="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30 text-xs font-bold flex items-center gap-1.5 transition"
                 >
                   {copiedSqlStatus ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedSqlStatus ? 'SQL কপি হয়েছে!' : 'SQL কোড কপি'}</span>
+                  <span>{copiedSqlStatus ? 'SQL Copied!' : 'Copy SQL'}</span>
                 </button>
               </div>
 
               <p className="text-[11px] text-gray-400">
-                👉 Supabase এ গিয়ে বামপাশের <strong>SQL Editor</strong> &gt; <strong>New query</strong> তে পেস্ট করে <strong>Run</strong> বাটনে চাপ দিন (কোনো ইরর আসবে না)।
+                👉 Open Supabase &gt; <strong>SQL Editor</strong> &gt; <strong>New query</strong>, paste the code, and click <strong>Run</strong>.
               </p>
 
               <textarea
@@ -1485,7 +1490,7 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
             {/* 2. Connection Form */}
             <form onSubmit={handleConnectSupabase} className="space-y-3 pt-1">
               <div className="text-xs font-bold text-gray-200">
-                ২য় ধাপ: Supabase প্রজেক্টের Credentials দিন (কানেক্ট হলে সারা জীবন ডাটা থাকবে):
+                Step 2: Enter your Supabase Project Credentials for persistent storage:
               </div>
 
               <div>
@@ -1520,7 +1525,7 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                   onClick={() => setShowSupabaseModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-gray-300 text-xs font-semibold"
                 >
-                  বাতিল
+                  Cancel
                 </button>
                 <button
                   type="submit"
@@ -1528,7 +1533,7 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-[#070D1E] font-black text-xs shadow-md hover:brightness-110 transition disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {isConnectingSupabase ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
-                  <span>{isConnectingSupabase ? 'কানেক্ট হচ্ছে...' : 'কানেক্ট ও সেভ করুন'}</span>
+                  <span>{isConnectingSupabase ? 'Connecting...' : 'Connect & Save'}</span>
                 </button>
               </div>
             </form>
@@ -1547,8 +1552,8 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
               <div className="flex items-center gap-2">
                 <span className="text-xl">📦</span>
                 <div>
-                  <h3 className="text-xs sm:text-sm font-black text-white font-['Orbitron',sans-serif]">কাস্টমার ডেলিভারি মেসেজ</h3>
-                  <p className="text-[10px] sm:text-[11px] text-cyan-300">কাস্টমারকে সরাসরি কপি বা শেয়ার করুন</p>
+                  <h3 className="text-xs sm:text-sm font-black text-white font-['Orbitron',sans-serif]">Customer Delivery Message</h3>
+                  <p className="text-[10px] sm:text-[11px] text-cyan-300">Copy or share directly with your client</p>
                 </div>
               </div>
               <button
@@ -1570,7 +1575,7 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                 className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-cyan-400/30 to-blue-900/60 hover:brightness-110 text-cyan-200 border-t border-t-cyan-300/40 border-b border-b-black/80 font-bold text-xs flex items-center gap-1.5 transition shadow-sm cursor-pointer"
               >
                 {copiedKey === deliveryLicense.key ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>শুধু কী কপি</span>
+                <span>Copy Key Only</span>
               </button>
             </div>
 
@@ -1593,13 +1598,13 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                   const msg = getDeliveryMessage(deliveryLicense);
                   navigator.clipboard.writeText(msg);
                   setCopiedDeliveryStatus(true);
-                  showActionToast('📋 সম্পূর্ণ কাস্টমার মেসেজ কপি হয়েছে!');
+                  showActionToast('📋 Full customer message copied!');
                   setTimeout(() => setCopiedDeliveryStatus(false), 2500);
                 }}
                 className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-xs border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.4),inset_0_1px_1px_rgba(255,255,255,0.5)] hover:brightness-110 flex items-center justify-center gap-2 transition active:translate-y-0.5 cursor-pointer"
               >
                 {copiedDeliveryStatus ? <Check className="w-4 h-4 text-emerald-950" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedDeliveryStatus ? 'মেসেজ কপি হয়েছে!' : '📋 এক ক্লিকে সম্পূর্ণ মেসেজ কপি করুন'}</span>
+                <span>{copiedDeliveryStatus ? 'Message Copied!' : '📋 Copy Full Message in One Click'}</span>
               </button>
 
               {/* Direct Share Buttons */}
@@ -1611,14 +1616,14 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                   className="flex-1 py-2 px-3 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/40 text-emerald-300 border-t border-t-emerald-300/40 border-b border-b-black/80 text-[11px] font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>হোয়াটসঅ্যাপে পাঠান</span>
+                  <span>Send on WhatsApp</span>
                 </a>
 
                 <button
                   onClick={() => setShowDeliveryModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-gray-300 text-[11px] font-semibold transition border border-white/10"
                 >
-                  বন্ধ করুন
+                  Close
                 </button>
               </div>
             </div>
@@ -1638,10 +1643,10 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                   📱
                 </div>
                 <div>
-                  <h3 className="text-xs sm:text-sm font-black text-white font-['Orbitron',sans-serif]">ফোনের হোমস্ক্রিনে APK ইনস্টল</h3>
+                  <h3 className="text-xs sm:text-sm font-black text-white font-['Orbitron',sans-serif]">Install APK on Home Screen</h3>
                   <p className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>লাইভ ডাটাবেজ কানেক্টেড (Live Supabase Sync)</span>
+                    <span>Live Supabase Sync Connected</span>
                   </p>
                 </div>
               </div>
@@ -1655,26 +1660,26 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
 
             <div className="space-y-3 overflow-y-auto mb-3 text-xs text-gray-200">
               <div className="bg-[#070b22]/90 p-3 rounded-2xl border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 shadow-inner">
-                <p className="text-cyan-300 font-bold mb-1">⚡ অ্যাপের সুবিধা:</p>
+                <p className="text-cyan-300 font-bold mb-1">⚡ App Benefits:</p>
                 <ul className="text-[11px] text-cyan-100/70 space-y-1 list-disc list-inside">
-                  <li>ব্রাউজার অ্যাড্রেস বার বা ট্যাব ছাড়াই ফুলস্ক্রিন আসল APK হিসেবে চলে।</li>
-                  <li>লাইভ ডাটাবেজের সাথে সবসময় যুক্ত—কী তৈরি, ব্লক বা এক্সটেন্ড সাথে সাথে কাজ করে।</li>
-                  <li>এক ক্লিকে মোবাইল হোম স্ক্রিন থেকে দ্রুত চালু করা যায়।</li>
+                  <li>Runs fullscreen like a native APK without browser address bars or tabs.</li>
+                  <li>Always synced with your live database — create, block, or extend keys instantly.</li>
+                  <li>Launch directly from your phone home screen in one tap.</li>
                 </ul>
               </div>
 
               <div className="bg-[#090e28]/90 p-3.5 rounded-2xl border-t border-t-white/15 border-b-2 border-b-black/90 border-x border-cyan-500/25 space-y-2 shadow-inner">
                 <p className="text-white font-bold text-xs flex items-center gap-1.5 font-['Orbitron',sans-serif]">
-                  <span>📱 যেভাবে ফোনে সরাসরি নিবেন:</span>
+                  <span>📱 How to Install on Mobile:</span>
                 </p>
                 <div className="text-[11px] text-cyan-100/70 space-y-2">
                   <div className="p-2 rounded-xl bg-[#070b22] border border-cyan-500/20 flex items-start gap-2 shadow-inner">
-                    <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">১</span>
-                    <span><b>Chrome / Kiwi (Android):</b> নিচের <b>"এখনই ইনস্টল করুন"</b> চাপুন। অথবা ব্রাউজারের উপরে ডানদিকের <b>৩ ডট (⋮)</b> থেকে <b>"Install app"</b> / <b>"Add to Home screen"</b> চাপলে ফোনে ডিরেক্ট APK তৈরি হয়ে যাবে।</span>
+                    <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">1</span>
+                    <span><b>Chrome / Kiwi (Android):</b> Tap <b>"Install APK Now"</b> below, or open the top-right <b>3-dot menu (⋮)</b> and choose <b>"Install app"</b> / <b>"Add to Home screen"</b>.</span>
                   </div>
                   <div className="p-2 rounded-xl bg-[#070b22] border border-cyan-500/20 flex items-start gap-2 shadow-inner">
-                    <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">২</span>
-                    <span><b>Safari (iPhone):</b> ব্রাউজারের নিচে <b>Share (শেয়ার ↗)</b> চেপে <b>"Add to Home Screen"</b> চাপুন।</span>
+                    <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">2</span>
+                    <span><b>Safari (iPhone):</b> Tap <b>Share (↗)</b> at the bottom of Safari and choose <b>"Add to Home Screen"</b>.</span>
                   </div>
                 </div>
               </div>
@@ -1686,20 +1691,20 @@ CREATE POLICY "Allow server service full access" ON public.ishak_licenses FOR AL
                   if (deferredPrompt) {
                     handleInstallApp();
                   } else {
-                    showActionToast('অনুগ্রহ করে ব্রাউজারের ৩ ডট মেনু (⋮) থেকে Install app চাপুন');
+                    showActionToast('Please tap "Install app" from your browser 3-dot menu (⋮)');
                   }
                   setShowInstallGuide(false);
                 }}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-xs border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.4),inset_0_1px_1px_rgba(255,255,255,0.5)] hover:brightness-110 flex items-center justify-center gap-1.5 transition active:translate-y-0.5 cursor-pointer"
               >
                 <Download className="w-4 h-4 stroke-[2.5]" />
-                <span>এখনই ফোনে APK ইনস্টল করুন</span>
+                <span>Install APK Now</span>
               </button>
               <button
                 onClick={() => setShowInstallGuide(false)}
                 className="px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-gray-300 text-xs font-semibold transition cursor-pointer border border-white/10"
               >
-                বন্ধ
+                Close
               </button>
             </div>
           </div>

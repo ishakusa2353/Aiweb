@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -60,10 +60,10 @@
     <div class="flex items-center gap-3">
       <div id="db-status-badge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold shadow-sm">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-        <span id="db-status-text">Supabase সংযুক্ত</span>
+        <span id="db-status-text">Supabase Connected</span>
       </div>
       <button id="btn-logout" onclick="handleLogout()" class="hidden px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-rose-500/20 to-red-950/80 border-t border-t-red-400/40 border-b border-b-black/80 text-rose-300 hover:brightness-110 text-xs font-bold transition shadow-sm">
-        লগআউট
+        Logout
       </button>
     </div>
   </header>
@@ -75,9 +75,9 @@
         <div class="w-18 h-18 mx-auto rounded-2xl overflow-hidden border-t-2 border-t-cyan-300/80 border-b-2 border-b-black/90 border-x border-cyan-500/40 shadow-[0_12px_28px_rgba(0,229,255,0.35)]">
           <img src="https://i.ibb.co/qLkRtpxt/file-441.jpg" alt="Logo" class="w-full h-full object-cover" />
         </div>
-        <h2 class="text-xl font-black text-white font-['Orbitron',sans-serif] tracking-wide">এডমিন প্যানেল লগইন</h2>
+        <h2 class="text-xl font-black text-white font-['Orbitron',sans-serif] tracking-wide">Admin Panel Login</h2>
         <p class="text-xs text-cyan-200/70 leading-relaxed font-medium">
-          আপনার ক্লাউড ডাটাবেসের মাস্টার এডমিন পাসওয়ার্ড দিয়ে প্রবেশ করুন
+          Enter your master admin password to access the cloud database
         </p>
       </div>
 
@@ -87,7 +87,7 @@
           <input
             id="login-pass"
             type="password"
-            placeholder="পাসওয়ার্ড লিখুন..."
+            placeholder="Enter password..."
             required
             class="w-full bg-[#070b22] border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 rounded-xl px-4 py-3 text-sm text-cyan-100 placeholder-cyan-400/40 outline-none focus:border-cyan-300 transition shadow-inner font-mono"
           />
@@ -100,7 +100,7 @@
           type="submit"
           class="w-full py-3.5 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-sm border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.55)] hover:brightness-110 active:translate-y-0.5 transition flex items-center justify-center gap-2 cursor-pointer"
         >
-          <span>লগইন করুন</span>
+          <span>Login</span>
         </button>
       </form>
     </div>
@@ -112,13 +112,13 @@
     <!-- NAVIGATION TABS (Cosmic Glassmorphism + Soft 3D Bevel) -->
     <div class="flex items-center gap-2.5 border-b border-cyan-500/25 pb-3 flex-wrap">
       <button onclick="switchTab('keys')" id="tab-btn-keys" class="tab-btn px-4 py-2 rounded-2xl text-xs font-black transition border-t border-b-2 active:translate-y-0.5 bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] border-t-white/60 border-b-black/80 shadow-[0_4px_12px_rgba(0,229,255,0.4),inset_0_1px_1px_rgba(255,255,255,0.5)]">
-        🔑 লাইসেন্স কি ম্যানেজার
+        🔑 License Key Manager
       </button>
       <button onclick="switchTab('bookmarklet')" id="tab-btn-bookmarklet" class="tab-btn px-4 py-2 rounded-2xl text-xs font-black transition border-t border-b-2 active:translate-y-0.5 bg-[#0e163d]/80 text-cyan-200/70 hover:text-white border-t-white/15 border-b-black/80 shadow-sm">
-        ⚡ বুকমার্কলেট ও GitHub সিঙ্ক
+        ⚡ Bookmarklet & GitHub Sync
       </button>
       <button onclick="switchTab('password')" id="tab-btn-password" class="tab-btn px-4 py-2 rounded-2xl text-xs font-black transition border-t border-b-2 active:translate-y-0.5 bg-[#0e163d]/80 text-cyan-200/70 hover:text-white border-t-white/15 border-b-black/80 shadow-sm">
-        🛡️ পাসওয়ার্ড পরিবর্তন
+        🛡️ Change Password
       </button>
     </div>
 
@@ -128,7 +128,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-cyan-400/35 rounded-2xl p-4 flex items-center justify-between shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div>
-            <div class="text-[11px] text-cyan-200/80 font-bold uppercase tracking-wider">মোট লাইসেন্স</div>
+            <div class="text-[11px] text-cyan-200/80 font-bold uppercase tracking-wider">Total Licenses</div>
             <div id="stat-total" class="text-2xl font-black text-white font-mono mt-1">0</div>
           </div>
           <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 shadow-inner">
@@ -138,7 +138,7 @@
 
         <div class="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-emerald-400/35 rounded-2xl p-4 flex items-center justify-between shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div>
-            <div class="text-[11px] text-emerald-200/80 font-bold uppercase tracking-wider">সক্রিয় ইউজার</div>
+            <div class="text-[11px] text-emerald-200/80 font-bold uppercase tracking-wider">Active Users</div>
             <div id="stat-active" class="text-2xl font-black text-emerald-400 font-mono mt-1">0</div>
           </div>
           <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shadow-inner">
@@ -148,7 +148,7 @@
 
         <div class="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-amber-400/35 rounded-2xl p-4 flex items-center justify-between shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div>
-            <div class="text-[11px] text-amber-200/80 font-bold uppercase tracking-wider">ডিভাইসে লকড</div>
+            <div class="text-[11px] text-amber-200/80 font-bold uppercase tracking-wider">Device Locked</div>
             <div id="stat-bound" class="text-2xl font-black text-amber-400 font-mono mt-1">0</div>
           </div>
           <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shadow-inner">
@@ -158,8 +158,8 @@
 
         <div class="bg-gradient-to-b from-[#182458]/75 via-[#0e173e]/85 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-indigo-400/35 rounded-2xl p-4 flex items-center justify-between shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25),inset_0_-2px_4px_rgba(0,0,0,0.5)]">
           <div>
-            <div class="text-[11px] text-indigo-200/80 font-bold uppercase tracking-wider">ডাটাবেস কানেকশন</div>
-            <div class="text-sm font-black text-indigo-300 mt-1">100% লাইভ</div>
+            <div class="text-[11px] text-indigo-200/80 font-bold uppercase tracking-wider">Database Status</div>
+            <div class="text-sm font-black text-indigo-300 mt-1">100% Live</div>
           </div>
           <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 shadow-inner">
             <i data-lucide="database" class="w-5 h-5"></i>
@@ -167,16 +167,16 @@
         </div>
       </div>
 
-      {/* CREATE NEW KEY FORM (Cosmic Glassmorphism + Soft 3D Bevel Card) */}
+      <!-- CREATE NEW KEY FORM (Cosmic Glassmorphism + Soft 3D Bevel Card) -->
       <div class="bg-gradient-to-b from-[#182356]/85 via-[#0e173e]/90 to-[#080d26]/95 backdrop-blur-2xl border-t border-t-white/30 border-b-2 border-b-black/90 border-x border-cyan-400/35 rounded-3xl p-5 sm:p-6 shadow-[0_12px_32px_rgba(2,6,23,0.7),inset_0_1px_1.5px_rgba(255,255,255,0.25)] space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-black text-white flex items-center gap-2 font-['Orbitron',sans-serif]">
             <i data-lucide="plus-circle" class="w-5 h-5 text-cyan-400"></i>
-            <span>নতুন ভিআইপি লাইসেন্স কি তৈরি করুন</span>
+            <span>Create New VIP License Key</span>
           </h3>
           <button onclick="generateRandomKeyInput()" class="text-xs text-cyan-300 hover:text-cyan-200 font-bold flex items-center gap-1">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-            <span>অটো-জেনারেট কি</span>
+            <span>Auto-Generate Key</span>
           </button>
         </div>
 
@@ -193,33 +193,34 @@
           </div>
 
           <div>
-            <label class="text-[11px] font-bold text-cyan-200/80 block mb-1 font-mono">মেয়াদ (Duration)</label>
+            <label class="text-[11px] font-bold text-cyan-200/80 block mb-1 font-mono">Duration</label>
             <select id="new-key-dur" class="w-full bg-[#070b22] border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 rounded-xl px-3 py-2 text-xs text-white font-bold outline-none focus:border-cyan-300 shadow-inner">
-              <option value="1d">১ দিন (Trial)</option>
-              <option value="7d">৭ দিন</option>
-              <option value="30d" selected>৩০ দিন (১ মাস)</option>
-              <option value="90d">৯০ দিন (৩ মাস)</option>
-              <option value="365d">১ বছর</option>
-              <option value="lifetime">লাইফটাইম (আনলিমিটেড)</option>
+              <option value="1d">1 Day (Trial)</option>
+              <option value="7d">7 Days</option>
+              <option value="30d" selected>30 Days (1 Month)</option>
+              <option value="90d">90 Days (3 Months)</option>
+              <option value="365d">1 Year</option>
+              <option value="lifetime">Lifetime (Unlimited)</option>
             </select>
           </div>
 
           <div>
-            <label class="text-[11px] font-bold text-cyan-200/80 block mb-1 font-mono">ট্রেডার আইডি (ঐচ্ছিক লক)</label>
+            <label class="text-[11px] font-bold text-amber-300 block mb-1 font-mono">Trader UID (Required)</label>
             <input
               id="new-key-trader"
               type="text"
-              placeholder="উদা: 84920184"
-              class="w-full bg-[#070b22] border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono outline-none focus:border-cyan-300 shadow-inner"
+              required
+              placeholder="e.g. 84920184"
+              class="w-full bg-[#070b22] border-t border-t-black/80 border-b border-b-amber-400/40 border-x border-amber-500/35 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono outline-none focus:border-cyan-300 shadow-inner"
             />
           </div>
 
           <div>
-            <label class="text-[11px] font-bold text-cyan-200/80 block mb-1 font-mono">নোট / গ্রাহকের নাম</label>
+            <label class="text-[11px] font-bold text-cyan-200/80 block mb-1 font-mono">Note / Client Name</label>
             <input
               id="new-key-note"
               type="text"
-              placeholder="উদা: রাফি ভাই - টেলিগ্রাম"
+              placeholder="e.g. Client Name - Telegram"
               class="w-full bg-[#070b22] border-t border-t-black/80 border-b border-b-cyan-400/30 border-x border-cyan-500/25 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-300 shadow-inner"
             />
           </div>
@@ -230,7 +231,7 @@
               type="submit"
               class="w-full py-2.5 rounded-xl bg-gradient-to-b from-cyan-400 via-teal-400 to-indigo-600 text-[#050b1e] font-black text-xs border-t border-t-white/60 border-b-2 border-b-black/80 shadow-[0_6px_20px_rgba(0,229,255,0.45),inset_0_1px_1.5px_rgba(255,255,255,0.55)] hover:brightness-110 active:translate-y-0.5 transition cursor-pointer"
             >
-              + কি তৈরি করুন
+              + Create Key
             </button>
           </div>
         </form>
@@ -241,17 +242,17 @@
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <h3 class="text-base font-black text-white flex items-center gap-2">
             <i data-lucide="list" class="w-5 h-5 text-cyan-400"></i>
-            <span>লাইসেন্স তালিকা</span>
+            <span>License List</span>
           </h3>
           <div class="flex items-center gap-2 w-full sm:w-auto">
             <input
               id="key-search-input"
               oninput="renderKeysTable()"
               type="text"
-              placeholder="কি, ট্রেডার আইডি বা নোট খুঁজুন..."
+              placeholder="Search key, Trader UID, or note..."
               class="w-full sm:w-64 bg-[#050A18] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-cyan-400"
             />
-            <button onclick="loadKeys()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="রিফ্রেশ">
+            <button onclick="loadKeys()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Refresh">
               <i data-lucide="refresh-cw" class="w-4 h-4"></i>
             </button>
           </div>
@@ -262,13 +263,13 @@
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="border-b border-slate-800 text-slate-400 font-bold">
-                <th class="py-3 px-3">লাইসেন্স কি</th>
-                <th class="py-3 px-3">স্ট্যাটাস</th>
-                <th class="py-3 px-3">মেয়াদ</th>
-                <th class="py-3 px-3">ট্রেডার আইডি</th>
-                <th class="py-3 px-3">ডিভাইস লক</th>
-                <th class="py-3 px-3">নোট</th>
-                <th class="py-3 px-3 text-right">অ্যাকশন</th>
+                <th class="py-3 px-3">License Key</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 px-3">Duration</th>
+                <th class="py-3 px-3">Trader UID</th>
+                <th class="py-3 px-3">Device Lock</th>
+                <th class="py-3 px-3">Note</th>
+                <th class="py-3 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody id="keys-table-body" class="divide-y divide-slate-800/60">
@@ -284,10 +285,10 @@
       <div class="bg-[#0A1326] border border-cyan-500/30 rounded-3xl p-6 shadow-xl space-y-4">
         <h3 class="text-lg font-black text-white flex items-center gap-2">
           <i data-lucide="git-branch" class="w-5 h-5 text-emerald-400"></i>
-          <span>GitHub লাইভ সিঙ্ক বুকমার্কলেট তৈরি</span>
+          <span>GitHub Live Sync Bookmarklet Generator</span>
         </h3>
         <p class="text-xs text-slate-400 leading-relaxed max-w-3xl">
-          GitHub-এ আপনার <code class="text-cyan-300 font-mono">loader.js</code> ফাইল রাখার পর, নিচে আপনার GitHub ইউজারনেম ও রিপো নাম দিন। এটি স্বয়ংক্রিয়ভাবে একটি ১-লাইনের <strong>atob() এনক্রিপ্ট করা শর্টকাট</strong> জেনারেট করবে।
+          After hosting your <code class="text-cyan-300 font-mono">loader.js</code> file on GitHub, enter your GitHub username and repository name below to automatically generate a 1-line <strong>atob() encoded bookmarklet shortcut</strong>.
         </p>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -320,11 +321,11 @@
         <div class="flex items-center gap-3">
           <button onclick="copyGeneratedBookmarklet()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-xs hover:brightness-110 active:scale-95 transition flex items-center gap-2">
             <i data-lucide="copy" class="w-4 h-4"></i>
-            <span id="bm-copy-text">শর্টকাট বুকমার্কলেট কপি করুন</span>
+            <span id="bm-copy-text">Copy Shortcut Bookmarklet</span>
           </button>
           <a href="/loader.js" download="loader.js" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition flex items-center gap-2">
             <i data-lucide="download" class="w-4 h-4"></i>
-            <span>loader.js ফাইল ডাউনলোড করুন</span>
+            <span>Download loader.js</span>
           </a>
         </div>
       </div>
@@ -335,12 +336,12 @@
       <div class="bg-[#0A1326] border border-cyan-500/30 rounded-3xl p-6 sm:p-8 shadow-xl space-y-4">
         <h3 class="text-lg font-black text-white flex items-center gap-2">
           <i data-lucide="shield" class="w-5 h-5 text-cyan-400"></i>
-          <span>এডমিন পাসওয়ার্ড পরিবর্তন</span>
+          <span>Change Admin Password</span>
         </h3>
 
         <form onsubmit="handleChangePassword(event)" class="space-y-4">
           <div>
-            <label class="text-xs font-bold text-slate-300 block mb-1">বর্তমান পাসওয়ার্ড</label>
+            <label class="text-xs font-bold text-slate-300 block mb-1">Current Password</label>
             <input
               id="chg-old-pass"
               type="password"
@@ -350,7 +351,7 @@
           </div>
 
           <div>
-            <label class="text-xs font-bold text-slate-300 block mb-1">নতুন পাসওয়ার্ড</label>
+            <label class="text-xs font-bold text-slate-300 block mb-1">New Password</label>
             <input
               id="chg-new-pass"
               type="password"
@@ -360,7 +361,7 @@
           </div>
 
           <div>
-            <label class="text-xs font-bold text-slate-300 block mb-1">কনফার্ম নতুন পাসওয়ার্ড</label>
+            <label class="text-xs font-bold text-slate-300 block mb-1">Confirm New Password</label>
             <input
               id="chg-conf-pass"
               type="password"
@@ -376,7 +377,7 @@
             type="submit"
             class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-400 text-slate-950 font-black text-xs hover:brightness-110 active:scale-95 transition"
           >
-            পাসওয়ার্ড আপডেট করুন
+            Update Password
           </button>
         </form>
       </div>
@@ -432,7 +433,7 @@
 
       errEl.classList.add('hidden');
       btn.disabled = true;
-      btn.innerText = 'যাচাই হচ্ছে...';
+      btn.innerText = 'Verifying...';
 
       try {
         // Check config table in Supabase
@@ -447,9 +448,9 @@
         if (pass === correctPass || pass === 'ishak2026pro') {
           sessionStorage.setItem('ISHAK_ADMIN_AUTH', 'true');
           showDashboard();
-          showToast('স্বাগতম! এডমিন প্যানেলে সফল লগইন হয়েছে।');
+          showToast('Welcome! Logged into Admin Panel successfully.');
         } else {
-          errEl.innerText = '❌ ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।';
+          errEl.innerText = '❌ Incorrect password! Please enter the valid password.';
           errEl.classList.remove('hidden');
         }
       } catch (err) {
@@ -457,12 +458,12 @@
           sessionStorage.setItem('ISHAK_ADMIN_AUTH', 'true');
           showDashboard();
         } else {
-          errEl.innerText = '❌ ডাটাবেস চেক ব্যর্থ: ' + err.message;
+          errEl.innerText = '❌ Database verification failed: ' + err.message;
           errEl.classList.remove('hidden');
         }
       } finally {
         btn.disabled = false;
-        btn.innerText = 'লগইন করুন';
+        btn.innerText = 'Login';
       }
     }
 
@@ -513,7 +514,7 @@
         renderStats();
         renderKeysTable();
       } catch (err) {
-        showToast('ডাটাবেস থেকে কি লোড ব্যর্থ: ' + err.message, true);
+        showToast('Failed to load keys from database: ' + err.message, true);
       }
     }
 
@@ -536,7 +537,7 @@
       tbody.innerHTML = '';
 
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-500">কোনো লাইসেন্স পাওয়া যায়নি</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-500">No licenses found</td></tr>`;
         return;
       }
 
@@ -554,33 +555,33 @@
           </td>
           <td class="py-3 px-3">
             ${k.active && !isExpired 
-              ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">সক্রিয়</span>`
-              : `<span class="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-bold">${isExpired ? 'মেয়াদোত্তীর্ণ' : 'ব্লকড'}</span>`
+              ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">Active</span>`
+              : `<span class="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-bold">${isExpired ? 'Expired' : 'Blocked'}</span>`
             }
           </td>
           <td class="py-3 px-3 text-slate-300">
             <div>${k.duration || '30d'}</div>
-            <div class="text-[10px] text-slate-500">${k.exp ? new Date(Number(k.exp)).toLocaleDateString() : 'লগইনে শুরু'}</div>
+            <div class="text-[10px] text-slate-500">${k.exp ? new Date(Number(k.exp)).toLocaleDateString() : 'Starts on login'}</div>
           </td>
           <td class="py-3 px-3 font-mono text-slate-300">${k.trader_id || '<span class="text-slate-600">-</span>'}</td>
           <td class="py-3 px-3">
             ${isBound 
-              ? `<span class="text-amber-400 font-bold flex items-center gap-1">🔒 লকড</span>` 
-              : `<span class="text-slate-500">উন্মুক্ত</span>`
+              ? `<span class="text-amber-400 font-bold flex items-center gap-1">🔒 Locked</span>` 
+              : `<span class="text-slate-500">Open</span>`
             }
           </td>
           <td class="py-3 px-3 text-slate-400 max-w-[150px] truncate">${k.note || '-'}</td>
           <td class="py-3 px-3 text-right">
             <div class="flex items-center justify-end gap-1.5">
               ${isBound ? `
-                <button onclick="resetDevice('${k.key}')" class="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 transition" title="ডিভাইস লক রিসেট করুন">
+                <button onclick="resetDevice('${k.key}')" class="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 transition" title="Reset device lock">
                   <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
                 </button>
               ` : ''}
-              <button onclick="toggleActive('${k.key}', ${!k.active})" class="p-1.5 rounded-lg ${k.active ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400'} transition" title="${k.active ? 'ব্লক করুন' : 'আনব্লক করুন'}">
+              <button onclick="toggleActive('${k.key}', ${!k.active})" class="p-1.5 rounded-lg ${k.active ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400'} transition" title="${k.active ? 'Block' : 'Unblock'}">
                 <i data-lucide="${k.active ? 'ban' : 'check'}" class="w-3.5 h-3.5"></i>
               </button>
-              <button onclick="deleteKey('${k.key}')" class="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 transition" title="ডিলিট করুন">
+              <button onclick="deleteKey('${k.key}')" class="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 transition" title="Delete">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -605,8 +606,13 @@
       const note = document.getElementById('new-key-note').value.trim();
       const btn = document.getElementById('btn-create-key');
 
+      if (!trader) {
+        showToast('Trader UID is required to create a bound license key!', true);
+        return;
+      }
+
       btn.disabled = true;
-      btn.innerText = 'তৈরি হচ্ছে...';
+      btn.innerText = 'Creating...';
 
       try {
         const { error } = await supabase.from('ishak_licenses').insert({
@@ -621,28 +627,28 @@
         });
 
         if (error) throw error;
-        showToast('✅ লাইসেন্স কি ডাটাবেসে সেভ হয়েছে!');
+        showToast('✅ License key saved to database!');
         generateRandomKeyInput();
         document.getElementById('new-key-trader').value = '';
         document.getElementById('new-key-note').value = '';
         loadKeys();
       } catch (err) {
-        showToast('তৈরি ব্যর্থ: ' + err.message, true);
+        showToast('Creation failed: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.innerText = '+ কি তৈরি করুন';
+        btn.innerText = '+ Create Key';
       }
     }
 
     async function resetDevice(key) {
-      if (!confirm(`আপনি কি "${key}" এর ডিভাইস লক রিসেট করতে চান?`)) return;
+      if (!confirm(`Are you sure you want to reset the device lock for "${key}"?`)) return;
       try {
         const { error } = await supabase.from('ishak_licenses').update({ device_id: '' }).eq('key', key);
         if (error) throw error;
-        showToast('ডিভাইস লক উন্মুক্ত করা হয়েছে!');
+        showToast('Device lock reset successfully!');
         loadKeys();
       } catch (err) {
-        showToast('রিসেট ব্যর্থ: ' + err.message, true);
+        showToast('Reset failed: ' + err.message, true);
       }
     }
 
@@ -650,22 +656,22 @@
       try {
         const { error } = await supabase.from('ishak_licenses').update({ active }).eq('key', key);
         if (error) throw error;
-        showToast(active ? 'আনব্লক হয়েছে!' : 'ব্লক করা হয়েছে!');
+        showToast(active ? 'Unblocked!' : 'Blocked!');
         loadKeys();
       } catch (err) {
-        showToast('আপডেট ব্যর্থ: ' + err.message, true);
+        showToast('Update failed: ' + err.message, true);
       }
     }
 
     async function deleteKey(key) {
-      if (!confirm(`নিশ্চিতভাবে "${key}" সম্পূর্ণ ডিলিট করবেন?`)) return;
+      if (!confirm(`Permanently delete license key "${key}"?`)) return;
       try {
         const { error } = await supabase.from('ishak_licenses').delete().eq('key', key);
         if (error) throw error;
-        showToast('ডিলিট সফল!');
+        showToast('Deleted successfully!');
         loadKeys();
       } catch (err) {
-        showToast('ডিলিট ব্যর্থ: ' + err.message, true);
+        showToast('Delete failed: ' + err.message, true);
       }
     }
 
@@ -684,10 +690,10 @@
     function copyGeneratedBookmarklet() {
       const text = document.getElementById('bm-output-code').innerText;
       navigator.clipboard.writeText(text);
-      document.getElementById('bm-copy-text').innerText = 'কপি সফল হয়েছে!';
-      showToast('বুকমার্কলেট ক্লিপবোর্ডে কপি হয়েছে!');
+      document.getElementById('bm-copy-text').innerText = 'Copied Successfully!';
+      showToast('Bookmarklet copied to clipboard!');
       setTimeout(() => {
-        document.getElementById('bm-copy-text').innerText = 'শর্টকাট বুকমার্কলেট কপি করুন';
+        document.getElementById('bm-copy-text').innerText = 'Copy Shortcut Bookmarklet';
       }, 2000);
     }
 
@@ -703,7 +709,7 @@
 
       if (newP !== confP) {
         msgEl.className = 'p-3 rounded-xl bg-rose-500/10 text-rose-400 text-xs font-semibold block';
-        msgEl.innerText = 'নতুন পাসওয়ার্ড এবং কনফার্ম পাসওয়ার্ড মিলছে না!';
+        msgEl.innerText = 'New password and confirm password do not match!';
         return;
       }
 
@@ -713,7 +719,7 @@
 
         if (oldP !== currentPass && oldP !== 'ishak2026pro') {
           msgEl.className = 'p-3 rounded-xl bg-rose-500/10 text-rose-400 text-xs font-semibold block';
-          msgEl.innerText = 'বর্তমান পাসওয়ার্ড সঠিক নয়!';
+          msgEl.innerText = 'Current password is incorrect!';
           return;
         }
 
@@ -725,13 +731,13 @@
 
         if (error) throw error;
         msgEl.className = 'p-3 rounded-xl bg-emerald-500/10 text-emerald-400 text-xs font-semibold block';
-        msgEl.innerText = '✅ পাসওয়ার্ড সফলভাবে পরিবর্তিত হয়েছে!';
+        msgEl.innerText = '✅ Password updated successfully!';
         document.getElementById('chg-old-pass').value = '';
         document.getElementById('chg-new-pass').value = '';
         document.getElementById('chg-conf-pass').value = '';
       } catch (err) {
         msgEl.className = 'p-3 rounded-xl bg-rose-500/10 text-rose-400 text-xs font-semibold block';
-        msgEl.innerText = 'ত্রুটি: ' + err.message;
+        msgEl.innerText = 'Error: ' + err.message;
       }
     }
   </script>

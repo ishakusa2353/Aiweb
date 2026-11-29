@@ -219,7 +219,7 @@ export default function App() {
               </span>
             )}
           </div>
-          <span className="text-[10px] font-black tracking-tight">লাইসেন্স কি</span>
+          <span className="text-[10px] font-black tracking-tight">License Keys</span>
         </button>
 
         <button
@@ -231,7 +231,7 @@ export default function App() {
           }`}
         >
           <Zap className="w-5 h-5" />
-          <span className="text-[10px] font-black tracking-tight">বট প্রিভিউ</span>
+          <span className="text-[10px] font-black tracking-tight">Bot Preview</span>
         </button>
 
         <button
@@ -243,7 +243,7 @@ export default function App() {
           }`}
         >
           <Code2 className="w-5 h-5" />
-          <span className="text-[10px] font-black tracking-tight">বুকমার্কলেট</span>
+          <span className="text-[10px] font-black tracking-tight">Bookmarklet</span>
         </button>
       </nav>
 

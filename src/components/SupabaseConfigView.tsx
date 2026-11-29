@@ -63,18 +63,18 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
         const data = await resp.json();
         setIsSaving(false);
         if (data.success) {
-          setMessage({ type: 'success', text: `✅ Supabase ক্লাউড ক্রেডেনশিয়াল সফলভাবে সংযুক্ত হয়েছে!` });
+          setMessage({ type: 'success', text: `✅ Supabase Cloud credentials connected successfully!` });
           onRefresh();
         } else {
-          setMessage({ type: 'error', text: '❌ সংযোগ যাচাইয়ে সমস্যা: ' + (data.error || 'চেক করুন') });
+          setMessage({ type: 'error', text: '❌ Connection verification failed: ' + (data.error || 'Please check credentials') });
         }
       } else {
         setIsSaving(false);
-        setMessage({ type: 'error', text: '❌ সার্ভার রেসপন্স ব্যর্থ!' });
+        setMessage({ type: 'error', text: '❌ Server response failed!' });
       }
     } catch (err: any) {
       setIsSaving(false);
-      setMessage({ type: 'error', text: '❌ ডাটাবেস যোগাযোগ ব্যর্থ: ' + (err?.message || 'Error') });
+      setMessage({ type: 'error', text: '❌ Database connection failed: ' + (err?.message || 'Error') });
     }
   };
 
@@ -94,10 +94,10 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           </div>
           <div>
             <h2 className="text-white font-black text-base sm:text-lg">
-              সকল ইনফরমেশন হাইড রেখে Supabase সংযোগ
+              Secure Supabase Connection with Hidden Credentials
             </h2>
             <p className="text-xs text-gray-400">
-              কীভাবে বুকমার্কলেট থেকে সব পাসওয়ার্ড ও সিক্রেট গোপন রাখা হয়েছে
+              How all passwords and API secrets remain hidden from the client bookmarklet
             </p>
           </div>
         </div>
@@ -106,30 +106,30 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
             <div className="flex items-center gap-2 text-cyan-400 font-bold mb-1">
               <Server className="w-4 h-4" />
-              <span>১. সার্ভার প্রক্সি আর্কিটেকচার</span>
+              <span>1. Server Proxy Architecture</span>
             </div>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              সরাসরি ব্রাউজার থেকে সুপাবেসে কল না করে আমাদের ব্যাকএন্ড সার্ভার ভেরিফিকেশন হ্যান্ডেল করে। ফলে ব্রাউজারের নেটওয়ার্ক ট্যাবে সুপাবেসের কোনো কি ফাঁস হয় না।
+              Verification requests are routed through the backend server instead of exposing Supabase secrets in the browser network tab.
             </p>
           </div>
 
           <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
             <div className="flex items-center gap-2 text-emerald-400 font-bold mb-1">
               <Database className="w-4 h-4" />
-              <span>২. ডাটাবেস লেভেল প্রটেকশন</span>
+              <span>2. Database-Level Protection</span>
             </div>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              Supabase এর <code className="text-cyan-300">ishak_licenses</code> টেবিলে রো লেভেল সিকিউরিটি ও সার্ভিস রোল ব্যবহার করা হয়েছে, যা অনুমতি ছাড়া এডিট করা অসম্ভব।
+              Supabase&apos;s <code className="text-cyan-300">ishak_licenses</code> table uses Row-Level Security and service policies to prevent unauthorized edits.
             </p>
           </div>
 
           <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
             <div className="flex items-center gap-2 text-amber-400 font-bold mb-1">
               <KeyRound className="w-4 h-4" />
-              <span>৩. অ্যান্টি-পাইরেসি ডিভাইস লক</span>
+              <span>3. Anti-Piracy UID & Device Lock</span>
             </div>
             <p className="text-gray-400 text-[11px] leading-relaxed">
-              একবার কোনো ট্রেডার আইডি (Pocket Option ID) দিয়ে অ্যাক্টিভেশন হলে অন্য কেউ একই কী দিয়ে অন্য আইডিতে লগইন করতে পারবে না।
+              Each key is strictly bound to its assigned Trader UID and device limit, blocking unauthorized sharing across other accounts.
             </p>
           </div>
         </div>
@@ -143,7 +143,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
               <h3 className="text-white font-bold text-sm flex items-center gap-2">
                 <Database className="w-4 h-4 text-cyan-400" />
-                <span>Supabase ক্লাউড ক্রেডেনশিয়াল কনফিগারেশন</span>
+                <span>Supabase Cloud Credentials Configuration</span>
               </h3>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -152,12 +152,12 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                     : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                 }`}
               >
-                {supabaseStatus.isSupabaseActive ? 'সুপাবেস সংযুক্ত' : 'ইন-মেমোরি সক্রিয়'}
+                {supabaseStatus.isSupabaseActive ? 'Supabase Connected' : 'In-Memory Active'}
               </span>
             </div>
 
             <p className="text-xs text-gray-400 mb-4 leading-relaxed">
-              আপনার Supabase প্রজেক্ট সেটিংস (<span className="text-cyan-300 font-mono">Project Settings → API</span>) থেকে URL এবং Service Role Secret Key টি এখানে দিন। এটি শুধুমাত্র সার্ভারের ব্যাকএন্ডে সংরক্ষিত থাকে।
+              Enter your Project URL and Service Role Secret Key from your Supabase dashboard (<span className="text-cyan-300 font-mono">Project Settings → API</span>). Credentials stay stored securely on the backend.
             </p>
 
             {message && (
@@ -211,13 +211,13 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 disabled={isSaving}
                 className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-[#0B132B] font-black text-xs shadow-md hover:brightness-110 active:scale-98 transition disabled:opacity-50"
               >
-                {isSaving ? 'সংযুক্ত হচ্ছে...' : 'সংরক্ষণ ও সংযোগ পরীক্ষা করুন'}
+                {isSaving ? 'Connecting...' : 'Save & Test Connection'}
               </button>
             </form>
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-800 text-[11px] text-gray-400">
-            * আপনি যদি Supabase এখনো কনফিগার না করেন, তবে অ্যাপের বিল্ট-ইন মেমোরি মোডেই সব ফিচার (যাচাই, টেস্ট, সিগন্যাল) নিরবচ্ছিন্নভাবে কাজ করবে!
+            * Even before configuring Supabase, the built-in server memory store keeps all verification, testing, and signal features running seamlessly!
           </div>
         </div>
 
@@ -227,7 +227,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800">
               <h3 className="text-white font-bold text-sm flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-cyan-400" />
-                <span>Supabase SQL Table স্কিমা স্ক্রিপ্ট</span>
+                <span>Supabase SQL Table Schema Script</span>
               </h3>
               <button
                 id="btn-copy-sql"
@@ -235,12 +235,12 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
                 className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 transition"
               >
                 {copiedSql ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedSql ? 'কপি হয়েছে' : 'SQL কপি'}</span>
+                <span>{copiedSql ? 'Copied' : 'Copy SQL'}</span>
               </button>
             </div>
 
             <p className="text-xs text-gray-400 mb-3">
-              আপনার Supabase ড্যাশবোর্ডের <strong>SQL Editor</strong> ট্যাবে গিয়ে নিচের স্ক্রিপ্টটি পেস্ট করে <strong>Run</strong> করুন:
+              Open the <strong>SQL Editor</strong> tab in your Supabase dashboard, paste the script below, and click <strong>Run</strong>:
             </p>
 
             <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 overflow-x-auto max-h-64">
@@ -251,7 +251,7 @@ CREATE POLICY "Public Delete" ON public.ishak_licenses FOR DELETE USING (true);`
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-800 text-[11px] text-gray-400 flex items-center justify-between">
-            <span>টেবিল নাম: <strong className="text-cyan-400">ishak_licenses</strong></span>
+            <span>Table Name: <strong className="text-cyan-400">ishak_licenses</strong></span>
             <span className="text-emerald-400 font-bold">Auto Primary Key</span>
           </div>
         </div>
