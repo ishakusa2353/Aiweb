@@ -582,7 +582,7 @@ export const supabaseService = {
   }> {
     const key = (keyToTest || '').trim().toUpperCase();
     if (!key) {
-      return { valid: false, reason: 'Please enter a valid VIP License Key.' };
+      return { valid: false, code: 'KEY_REQUIRED', reason: 'অনুগ্রহ করে একটি সঠিক VIP লাইসেন্স কী দিন।' };
     }
 
     // Try server API first
@@ -600,7 +600,7 @@ export const supabaseService = {
         }
       }
     } catch {
-      // fallback to direct Supabase
+      // fallback to direct verification
     }
 
     if (isSupabaseConfigured) {
@@ -612,11 +612,19 @@ export const supabaseService = {
           .maybeSingle();
 
         if (error || !row) {
-          return { valid: false, reason: '❌ This VIP license key was not found in the database! Contact @IshakVhai for assistance.' };
+          return {
+            valid: false,
+            code: 'INVALID_KEY',
+            reason: '❌ লাইসেন্স কী-টি ভুল অথবা সঠিক নয়! অনুগ্রহ করে সঠিক VIP কী দিন অথবা @IshakVhai-এর সাথে যোগাযোগ করুন।',
+          };
         }
 
         if (row.active === false) {
-          return { valid: false, reason: '⛔ This license has been blocked by the administrator!' };
+          return {
+            valid: false,
+            code: 'LICENSE_BLOCKED',
+            reason: '⛔ এই লাইসেন্স কী-টি স্থগিত বা ব্লক করা হয়েছে! সাহায্যের জন্য @IshakVhai-এর সাথে যোগাযোগ করুন।',
+          };
         }
 
         const inputTid = (traderId || '').trim();
@@ -625,21 +633,21 @@ export const supabaseService = {
           return {
             valid: false,
             code: 'TRADER_UID_REQUIRED',
-            reason: '🔒 Trader UID was not detected from your broker account. Please ensure you are logged into your broker account and try again.',
+            reason: '🔒 আপনার ট্রেডার আইডি এখনো শনাক্ত হয়নি! অনুগ্রহ করে ব্রোকারের প্রোফাইল (Profile / Settings) ওপেন করে আবার চেষ্টা করুন।',
           };
         }
         if (!expectedTid) {
           return {
             valid: false,
             code: 'TRADER_UID_UNBOUND',
-            reason: `🔒 Access denied! This license key is not assigned to any Trader UID. Create a license bound to Trader UID (${inputTid}) in the Admin Panel.`,
+            reason: `🔒 এই লাইসেন্স কী-টির সাথে কোনো ট্রেডার আইডি যুক্ত করা নেই! আপনার ট্রেডার আইডি (${inputTid}) দিয়ে লাইসেন্স নিতে @IshakVhai-এর সাথে যোগাযোগ করুন।`,
           };
         }
         if (expectedTid !== inputTid) {
           return {
             valid: false,
             code: 'TRADER_UID_MISMATCH',
-            reason: `🔒 Trader UID mismatch! Detected Account UID: ${inputTid} | Authorized License UID: ${expectedTid}`,
+            reason: `🔒 ট্রেডার আইডি ম্যাচ করেনি! আপনার অ্যাকাউন্ট আইডি: ${inputTid} | অনুমোদিত আইডি: ${expectedTid}`,
           };
         }
 
@@ -665,7 +673,11 @@ export const supabaseService = {
           const alreadyRegistered = registeredDevices.includes(myDeviceId);
           if (!alreadyRegistered) {
             if (!isUnlimited && registeredDevices.length >= devLimit) {
-              return { valid: false, reason: `🔒 Device limit exceeded! This license is authorized for up to ${devLimit} device(s).` };
+              return {
+                valid: false,
+                code: 'DEVICE_LIMIT_REACHED',
+                reason: `🔒 ডিভাইস লিমিট শেষ হয়ে গেছে! এই লাইসেন্সটি সর্বোচ্চ ${devLimit}টি ডিভাইসে ব্যবহারযোগ্য।`,
+              };
             }
             registeredDevices.push(myDeviceId);
             updates.device_id = registeredDevices.join(',');
@@ -694,7 +706,8 @@ export const supabaseService = {
         if (exp && now > exp) {
           return {
             valid: false,
-            reason: '⏳ This license key has expired! Contact @IshakVhai to renew.',
+            code: 'LICENSE_EXPIRED',
+            reason: '⏳ আপনার VIP লাইসেন্সের মেয়াদ শেষ হয়ে গেছে! নবায়ন করতে @IshakVhai-এর সাথে যোগাযোগ করুন।',
           };
         }
 
@@ -713,14 +726,16 @@ export const supabaseService = {
       } catch (err: any) {
         return {
           valid: false,
-          reason: '❌ Live database connection issue: ' + (err.message || 'Network error'),
+          code: 'CONNECTION_ERROR',
+          reason: '❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।',
         };
       }
     }
 
     return {
       valid: false,
-      reason: '❌ Could not verify license.',
+      code: 'CONNECTION_ERROR',
+      reason: '❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।',
     };
   },
 

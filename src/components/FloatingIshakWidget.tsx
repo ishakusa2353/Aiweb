@@ -104,26 +104,81 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
   const [activeLicense, setActiveLicense] = useState<any>(null);
   const [modalToast, setModalToast] = useState<{ msg: string; isError: boolean } | null>(null);
 
+  const [uidCopied, setUidCopied] = useState<boolean>(false);
+
+  const copyTextToClipboardSafe = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const isInsideBotNode = (node: Element | null): boolean => {
+    if (!node || typeof node.closest !== 'function') return false;
+    return Boolean(
+      node.closest('#ishak-robot-anchor') ||
+      node.closest('.ishak-dialog-modal') ||
+      node.closest('#k-modal') ||
+      node.closest('[data-tradepilot-modal="true"]')
+    );
+  };
+
   const detectLiveTraderUid = (): string => {
     try {
       const simEl = document.getElementById('simulator-trader-uid');
-      if (simEl && simEl.textContent) {
+      if (simEl && !isInsideBotNode(simEl) && simEl.textContent) {
         const d = simEl.textContent.replace(/[^0-9]/g, '').trim();
         if (/^\d{5,15}$/.test(d)) return d;
       }
       const exactEls = document.querySelectorAll('span.xHywM');
       for (let i = 0; i < exactEls.length; i++) {
-        const txt = (exactEls[i].textContent || '').trim();
+        const el = exactEls[i];
+        if (isInsideBotNode(el)) continue;
+        const txt = (el.textContent || '').trim();
         const m = txt.match(/(\d{5,15})/);
         if (m && m[1]) return m[1];
+      }
+      const profileHosts = document.querySelectorAll('qx-usermenu-trigger, [class*="usermenu"], [class*="profile"], [class*="header__usermenu"]');
+      for (let j = 0; j < profileHosts.length; j++) {
+        const host = profileHosts[j] as HTMLElement & { shadowRoot?: ShadowRoot | null };
+        if (isInsideBotNode(host)) continue;
+        if (host.shadowRoot) {
+          const srExact = host.shadowRoot.querySelector('span.xHywM');
+          if (srExact && srExact.textContent) {
+            const mSr = srExact.textContent.match(/(\d{5,15})/);
+            if (mSr && mSr[1]) return mSr[1];
+          }
+          const srText = host.shadowRoot.textContent || '';
+          const mSrLit = srText.match(/\bID:\s*(\d{5,15})\b/i);
+          if (mSrLit && mSrLit[1]) return mSrLit[1];
+        }
+        const hostTxt = (host.textContent || '').trim();
+        if (hostTxt.length > 0 && hostTxt.length < 180) {
+          const mHost = hostTxt.match(/\bID:\s*(\d{5,15})\b/i);
+          if (mHost && mHost[1]) return mHost[1];
+        }
       }
       if (typeof window !== 'undefined' && (window as any).__ISHAK_DETECTED_TRADER_UID__) {
         const w = String((window as any).__ISHAK_DETECTED_TRADER_UID__).trim();
         if (/^\d{5,15}$/.test(w)) return w;
-      }
-      if (typeof window !== 'undefined' && typeof (window as any).__ISHAK_SYNC_TRADER_UID__ === 'function') {
-        const synced = String((window as any).__ISHAK_SYNC_TRADER_UID__() || '').trim();
-        if (/^\d{5,15}$/.test(synced)) return synced;
       }
     } catch (e) {}
     return '';
@@ -541,14 +596,14 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
 
     if (!curLicense || !curLicense.key) {
       setShowKeyModal(true);
-      showToast('Please enter your VIP license key before using the bot.', true);
+      showToast('অনুগ্রহ করে বট ব্যবহারের আগে আপনার VIP লাইসেন্স কী দিন।', true);
       return;
     }
 
     // Check expiration locally
     if (curLicense.exp && Date.now() >= curLicense.exp) {
       setShowKeyModal(true);
-      showToast('Your VIP license has expired!', true);
+      showToast('⏳ আপনার VIP লাইসেন্সের মেয়াদ শেষ হয়ে গেছে! নবায়ন করতে @IshakVhai-এর সাথে যোগাযোগ করুন।', true);
       return;
     }
 
@@ -560,12 +615,12 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
       setDetectedTraderUid(liveTid);
     }
 
-    // 🛡️ STRICT DATABASE-ONLY & TRADER-UID-BOUND LIVE LICENSE VERIFICATION
+    // 🛡️ STRICT TRADER-UID-BOUND LIVE LICENSE VERIFICATION
     setVerifying(true);
     try {
       const devId = localStorage.getItem('ISHAK_DEV_ID') || '';
       const verifyPromise = supabaseService.verifyLicense(curLicense.key, liveTid, devId);
-      const timeoutPromise = new Promise<{ valid: boolean; reason?: string; exp?: number | null; duration?: string; tier?: string; traderId?: string }>((resolve) => {
+      const timeoutPromise = new Promise<{ valid: boolean; code?: string; reason?: string; exp?: number | null; duration?: string; tier?: string; traderId?: string }>((resolve) => {
         setTimeout(() => {
           const uidMatches = Boolean(
             curLicense?.traderId &&
@@ -574,7 +629,8 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
           );
           resolve({
             valid: uidMatches,
-            reason: uidMatches ? '' : 'License verification timed out or Trader UID mismatch.',
+            code: uidMatches ? '' : 'TRADER_UID_MISMATCH',
+            reason: uidMatches ? '' : '🔒 লাইসেন্স যাচাই করতে সময় বেশি লাগছে অথবা ট্রেডার আইডি ম্যাচ করেনি।',
             exp: curLicense?.exp || null,
             duration: curLicense?.duration || '30d',
             tier: curLicense?.tier || 'VIP',
@@ -601,7 +657,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         try { localStorage.removeItem('ISHAK_AI_LICENSE'); } catch (e) {}
         setActiveLicense(null);
         setShowKeyModal(true);
-        showToast(res?.reason || 'License verification failed!', true);
+        showToast(res?.reason || '❌ লাইসেন্স যাচাই সফল হয়নি! অনুগ্রহ করে সঠিক VIP কী দিন।', true);
       }
     } catch (err: any) {
       setVerifying(false);
@@ -615,7 +671,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         startScanProcess();
       } else {
         setShowKeyModal(true);
-        showToast('Could not verify license! Please check your connection and Trader UID.', true);
+        showToast('❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে ইন্টারনেট সংযোগ ও ট্রেডার আইডি চেক করুন।', true);
       }
     }
   };
@@ -749,7 +805,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
     if (!licenseInput.trim() || licenseInput === 'WRONG LICENCES') {
       setKeyInputError(true);
       setLicenseInput('WRONG LICENCES');
-      showToast('❌ Please enter a valid VIP license key!', true);
+      showToast('❌ অনুগ্রহ করে একটি সঠিক VIP লাইসেন্স কী দিন!', true);
       return;
     }
 
@@ -795,21 +851,31 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         }, 1200);
       } else {
         const rawReason = data.reason || '';
-        const isUidIssue = data.code === 'TRADER_UID_REQUIRED' || data.code === 'TRADER_UID_UNBOUND' || data.code === 'TRADER_UID_MISMATCH' || /Trader UID/i.test(rawReason);
-        const isWrong = !isUidIssue && (!rawReason || rawReason.includes('not found') || rawReason.includes('Invalid') || rawReason.includes('WRONG'));
+        const errCode = data.code || '';
+        const isKeepKeyIssue =
+          errCode === 'TRADER_UID_REQUIRED' ||
+          errCode === 'TRADER_UID_UNBOUND' ||
+          errCode === 'TRADER_UID_MISMATCH' ||
+          errCode === 'DEVICE_LIMIT_REACHED' ||
+          errCode === 'LICENSE_EXPIRED' ||
+          errCode === 'LICENSE_BLOCKED' ||
+          errCode === 'CONNECTION_ERROR' ||
+          /ট্রেডার আইডি|ডিভাইস|মেয়াদ|ব্লক|স্থগিত|Trader UID/i.test(rawReason);
         setKeyInputError(true);
         setKeyInputSuccess(false);
-        if (!isUidIssue) {
+        if (!isKeepKeyIssue) {
           setLicenseInput('WRONG LICENCES');
         }
-        showToast(isWrong ? '❌ WRONG LICENCE KEY!' : rawReason, true);
+        showToast(
+          rawReason || '❌ লাইসেন্স কী-টি ভুল অথবা সঠিক নয়! অনুগ্রহ করে সঠিক VIP কী দিন।',
+          true
+        );
       }
     } catch (err: any) {
       setVerifying(false);
       setKeyInputError(true);
       setKeyInputSuccess(false);
-      setLicenseInput('WRONG LICENCES');
-      showToast('❌ WRONG LICENCE KEY! Not found in database.', true);
+      showToast('❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে সংযোগ চেক করে আবার চেষ্টা করুন।', true);
     }
   };
 
@@ -1124,7 +1190,10 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
 
       {/* 🔑 7. VIP LICENSE KEY MODAL */}
       {showKeyModal && (
-        <div className="fixed inset-0 bg-[#060a1e]/75 backdrop-blur-2xl z-[999996] flex items-center justify-center p-4 select-none animate-in fade-in duration-200">
+        <div
+          data-tradepilot-modal="true"
+          className="fixed inset-0 bg-[#060a1e]/75 backdrop-blur-2xl z-[999996] flex items-center justify-center p-4 select-none animate-in fade-in duration-200"
+        >
           <div className="w-full max-w-sm bg-gradient-to-b from-[#141c48]/95 via-[#0e163d]/95 to-[#090f2d]/98 backdrop-blur-2xl rounded-3xl p-5 relative overflow-hidden border-t border-t-cyan-300/60 border-x border-x-indigo-500/35 border-b border-b-[#020512] shadow-[0_25px_60px_-10px_rgba(2,6,23,0.95),0_0_35px_rgba(99,102,241,0.25)]">
             <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-indigo-400/25 relative z-10">
               <div className="flex items-center gap-2">
@@ -1183,17 +1252,39 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
               </div>
 
               <div className="p-3 rounded-2xl bg-[#090e28]/95 border border-amber-400/30">
-                <div className="flex items-center justify-between text-[10px] mb-2 font-bold">
+                <div className="flex items-center justify-between gap-2 text-[10px] mb-2 font-bold">
                   <span className="text-amber-300 font-mono tracking-wide">[TRADER UID]:</span>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[9px] font-mono font-extrabold border ${
-                      detectedTraderUid
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
-                        : 'bg-amber-500/20 text-amber-300 border-amber-400/40'
-                    }`}
-                  >
-                    {detectedTraderUid ? '🔒 AUTO-DETECTED' : 'SCANNING PROFILE...'}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {detectedTraderUid && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextToClipboardSafe(detectedTraderUid);
+                          if (ok) {
+                            setUidCopied(true);
+                            showToast('📋 Trader UID copied: ' + detectedTraderUid, false);
+                            setTimeout(() => setUidCopied(false), 1500);
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[9px] font-mono font-extrabold border transition cursor-pointer ${
+                          uidCopied
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/55'
+                            : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/50 hover:bg-cyan-500/25'
+                        }`}
+                      >
+                        {uidCopied ? '✅ Copied!' : '📋 Copy UID'}
+                      </button>
+                    )}
+                    <span
+                      className={`px-2 py-0.5 rounded text-[9px] font-mono font-extrabold border ${
+                        detectedTraderUid
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                          : 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                      }`}
+                    >
+                      {detectedTraderUid ? '🔒 DETECTED' : 'OPEN PROFILE'}
+                    </span>
+                  </div>
                 </div>
                 <input
                   type="text"
@@ -1201,13 +1292,13 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
                   disabled
                   tabIndex={-1}
                   value={detectedTraderUid ? `UID: ${detectedTraderUid}` : ''}
-                  placeholder="DETECTING TRADER UID..."
+                  placeholder="OPEN PROFILE TO DETECT UID"
                   className="w-full px-3 py-2 rounded-xl border border-amber-400/40 bg-[#05091b] text-emerald-300 font-mono font-black text-xs tracking-widest text-center outline-none pointer-events-none select-none cursor-not-allowed"
                 />
                 <p className="mt-1.5 text-[9px] text-center text-gray-400">
                   {detectedTraderUid
-                    ? '✅ Auto-detected from broker account (locked & non-editable)'
-                    : '🔍 Auto-detecting Trader UID in background...'}
+                    ? '✅ Profile Trader UID detected (locked & non-editable)'
+                    : '👤 Open your Quotex Profile / Settings to detect Trader UID'}
                 </p>
               </div>
 
@@ -1257,6 +1348,18 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
             showToast('✅ SWITCHED TO: TRADEPILOT CONFLUENCE MODE!', false);
           }}
         />
+      )}
+      {/* 🔔 TOAST BANNER */}
+      {modalToast && (
+        <div
+          className={`fixed top-5 left-1/2 -translate-x-1/2 z-[999999] max-w-[90vw] px-4 py-2.5 rounded-xl border text-xs font-bold shadow-2xl backdrop-blur-xl text-center ${
+            modalToast.isError
+              ? 'bg-red-950/95 border-red-400/60 text-red-100'
+              : 'bg-emerald-950/95 border-emerald-400/60 text-emerald-100'
+          }`}
+        >
+          {modalToast.msg}
+        </div>
       )}
     </>
   );

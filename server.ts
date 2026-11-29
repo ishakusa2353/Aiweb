@@ -45,7 +45,8 @@ async function startServer() {
       if (!cleanKey) {
         return res.status(400).json({
           valid: false,
-          reason: "No VIP License Key provided!"
+          code: "KEY_REQUIRED",
+          reason: "অনুগ্রহ করে একটি সঠিক VIP লাইসেন্স কী দিন।"
         });
       }
 
@@ -54,14 +55,16 @@ async function startServer() {
       if (!license) {
         return res.status(404).json({
           valid: false,
-          reason: "❌ WRONG LICENCES! Invalid license key. Please enter a valid key and try again."
+          code: "INVALID_KEY",
+          reason: "❌ লাইসেন্স কী-টি ভুল অথবা সঠিক নয়! অনুগ্রহ করে সঠিক VIP কী দিন অথবা @IshakVhai-এর সাথে যোগাযোগ করুন।"
         });
       }
 
       if (license.active === false) {
         return res.status(403).json({
           valid: false,
-          reason: "This license key has been blocked by the administrator."
+          code: "LICENSE_BLOCKED",
+          reason: "⛔ এই লাইসেন্স কী-টি স্থগিত বা ব্লক করা হয়েছে! সাহায্যের জন্য @IshakVhai-এর সাথে যোগাযোগ করুন।"
         });
       }
 
@@ -72,21 +75,21 @@ async function startServer() {
         return res.status(403).json({
           valid: false,
           code: "TRADER_UID_REQUIRED",
-          reason: "🔒 Trader UID was not detected from your broker account. Please ensure you are logged into your broker account and try again."
+          reason: "🔒 আপনার ট্রেডার আইডি এখনো শনাক্ত হয়নি! অনুগ্রহ করে ব্রোকারের প্রোফাইল (Profile / Settings) ওপেন করে আবার চেষ্টা করুন।"
         });
       }
       if (!expectedTid) {
         return res.status(403).json({
           valid: false,
           code: "TRADER_UID_UNBOUND",
-          reason: `🔒 Access denied! This license key is not assigned to any Trader UID. Create a license bound to Trader UID (${inputTraderId}) in the Admin Panel.`
+          reason: `🔒 এই লাইসেন্স কী-টির সাথে কোনো ট্রেডার আইডি যুক্ত করা নেই! আপনার ট্রেডার আইডি (${inputTraderId}) দিয়ে লাইসেন্স নিতে @IshakVhai-এর সাথে যোগাযোগ করুন।`
         });
       }
       if (expectedTid !== inputTraderId) {
         return res.status(403).json({
           valid: false,
           code: "TRADER_UID_MISMATCH",
-          reason: `🔒 Trader UID mismatch! Detected Account UID: ${inputTraderId} | Authorized License UID: ${expectedTid}`
+          reason: `🔒 ট্রেডার আইডি ম্যাচ করেনি! আপনার অ্যাকাউন্ট আইডি: ${inputTraderId} | অনুমোদিত আইডি: ${expectedTid}`
         });
       }
 
@@ -114,7 +117,8 @@ async function startServer() {
           if (!isUnlimitedDevices && registeredDevices.length >= deviceLimit) {
             return res.status(403).json({
               valid: false,
-              reason: `🔒 Device limit exceeded! This license is restricted to ${deviceLimit} device(s).`
+              code: "DEVICE_LIMIT_REACHED",
+              reason: `🔒 ডিভাইস লিমিট শেষ হয়ে গেছে! এই লাইসেন্সটি সর্বোচ্চ ${deviceLimit}টি ডিভাইসে ব্যবহারযোগ্য।`
             });
           }
           // Register this device
@@ -150,7 +154,8 @@ async function startServer() {
         return res.status(403).json({
           valid: false,
           expired: true,
-          reason: "This license key has expired and has been permanently deleted from database! Bot trading terminated."
+          code: "LICENSE_EXPIRED",
+          reason: "⏳ আপনার VIP লাইসেন্সের মেয়াদ শেষ হয়ে গেছে! নবায়ন করতে @IshakVhai-এর সাথে যোগাযোগ করুন।"
         });
       }
 
@@ -170,7 +175,8 @@ async function startServer() {
       console.error("Verification error:", err);
       return res.status(500).json({
         valid: false,
-        reason: "Server verification error occurred. Please try again shortly."
+        code: "CONNECTION_ERROR",
+        reason: "❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।"
       });
     }
   });
@@ -187,27 +193,27 @@ async function startServer() {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
 
     if (!inputKey) {
-      return res.send(`${callbackName}(${JSON.stringify({ valid: false, reason: "License key is required" })});`);
+      return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "KEY_REQUIRED", reason: "অনুগ্রহ করে একটি সঠিক VIP লাইসেন্স কী দিন।" })});`);
     }
 
     try {
       const license = await licenseDb.getLicense(inputKey);
       if (!license) {
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, reason: "❌ WRONG LICENCES! Invalid license key. Please enter a valid key and try again." })});`);
+        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "INVALID_KEY", reason: "❌ লাইসেন্স কী-টি ভুল অথবা সঠিক নয়! অনুগ্রহ করে সঠিক VIP কী দিন অথবা @IshakVhai-এর সাথে যোগাযোগ করুন।" })});`);
       }
       if (!license.active) {
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, reason: "This license has been blocked or deactivated by the administrator!" })});`);
+        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "LICENSE_BLOCKED", reason: "⛔ এই লাইসেন্স কী-টি স্থগিত বা ব্লক করা হয়েছে! সাহায্যের জন্য @IshakVhai-এর সাথে যোগাযোগ করুন।" })});`);
       }
       // 🔒 STRICT TRADER ID LOCK (Validate BEFORE device registration/limit check)
       const expectedJsonpTid = license.trader_id ? String(license.trader_id).trim() : "";
       if (!inputTraderId) {
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_REQUIRED", reason: "🔒 Trader UID was not detected from your broker account. Please ensure you are logged into your broker account and try again." })});`);
+        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_REQUIRED", reason: "🔒 আপনার ট্রেডার আইডি এখনো শনাক্ত হয়নি! অনুগ্রহ করে ব্রোকারের প্রোফাইল (Profile / Settings) ওপেন করে আবার চেষ্টা করুন।" })});`);
       }
       if (!expectedJsonpTid) {
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_UNBOUND", reason: `🔒 Access denied! This license key is not assigned to any Trader UID. Create a license bound to Trader UID (${inputTraderId}) in the Admin Panel.` })});`);
+        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_UNBOUND", reason: `🔒 এই লাইসেন্স কী-টির সাথে কোনো ট্রেডার আইডি যুক্ত করা নেই! আপনার ট্রেডার আইডি (${inputTraderId}) দিয়ে লাইসেন্স নিতে @IshakVhai-এর সাথে যোগাযোগ করুন।` })});`);
       }
       if (expectedJsonpTid !== inputTraderId) {
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_MISMATCH", reason: `🔒 Trader UID mismatch! Detected Account UID: ${inputTraderId} | Authorized License UID: ${expectedJsonpTid}` })});`);
+        return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "TRADER_UID_MISMATCH", reason: `🔒 ট্রেডার আইডি ম্যাচ করেনি! আপনার অ্যাকাউন্ট আইডি: ${inputTraderId} | অনুমোদিত আইডি: ${expectedJsonpTid}` })});`);
       }
 
       // 🔒 DEVICE LIMIT ENFORCEMENT:
@@ -231,7 +237,7 @@ async function startServer() {
         const alreadyRegistered = registeredDevices.includes(inputDeviceId);
         if (!alreadyRegistered) {
           if (!isUnlimitedDevices && registeredDevices.length >= deviceLimit) {
-            return res.send(`${callbackName}(${JSON.stringify({ valid: false, reason: `🔒 Device limit exceeded! This license is authorized for up to ${deviceLimit} device(s).` })});`);
+            return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "DEVICE_LIMIT_REACHED", reason: `🔒 ডিভাইস লিমিট শেষ হয়ে গেছে! এই লাইসেন্সটি সর্বোচ্চ ${deviceLimit}টি ডিভাইসে ব্যবহারযোগ্য।` })});`);
           }
           registeredDevices.push(inputDeviceId);
           license.device_id = registeredDevices.join(",");
@@ -257,7 +263,7 @@ async function startServer() {
 
       if (license.exp && Date.now() > license.exp) {
         await licenseDb.deleteLicense(license.key);
-        return res.send(`${callbackName}(${JSON.stringify({ valid: false, expired: true, reason: "This license key has expired!" })});`);
+        return res.send(`${callbackName}(${JSON.stringify({ valid: false, expired: true, code: "LICENSE_EXPIRED", reason: "⏳ আপনার VIP লাইসেন্সের মেয়াদ শেষ হয়ে গেছে! নবায়ন করতে @IshakVhai-এর সাথে যোগাযোগ করুন।" })});`);
       }
 
       return res.send(`${callbackName}(${JSON.stringify({
@@ -273,7 +279,7 @@ async function startServer() {
         serverTime: Date.now()
       })});`);
     } catch (err: any) {
-      return res.send(`${callbackName}(${JSON.stringify({ valid: false, reason: "Server verification error: " + err.message })});`);
+      return res.send(`${callbackName}(${JSON.stringify({ valid: false, code: "CONNECTION_ERROR", reason: "❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে একটু পরে আবার চেষ্টা করুন।" })});`);
     }
   };
 
@@ -349,7 +355,8 @@ async function startServer() {
         return res.status(404).json({
           valid: false,
           success: false,
-          reason: "❌ This VIP license key was not found in the database! Enter a valid key or contact TradePilot support."
+          code: "INVALID_KEY",
+          reason: "❌ লাইসেন্স কী-টি ভুল অথবা সঠিক নয়! অনুগ্রহ করে সঠিক VIP কী দিন অথবা @IshakVhai-এর সাথে যোগাযোগ করুন।"
         });
       }
       return res.json({
