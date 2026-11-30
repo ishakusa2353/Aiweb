@@ -129,6 +129,7 @@ export class GeminiLiveChartSession {
   private currentTurn = 1;
   private turn1Completed = false;
   private analysisPublished = false;
+  private postToolAudioSeen = false;
   private nudgeSent = false;
   private pendingAnalyze: { data: string; mimeType: string; currentPrice?: string } | null = null;
   private emit: (event: LiveSessionEvent) => void;
@@ -203,20 +204,23 @@ export class GeminiLiveChartSession {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
+        apiVersion: "v1alpha",
         headers: {
           "User-Agent": "aistudio-build",
         },
       },
     });
 
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const connectTimeout = setTimeout(() => {
+    let connectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let settled = false;
+
+    const session = await new Promise<any>((resolve, reject) => {
+      connectTimeout = setTimeout(() => {
         if (!settled) {
           settled = true;
           reject(new Error("Gemini Live handshake timeout"));
         }
-      }, 12000);
+      }, 15000);
 
       ai.live
         .connect({
@@ -235,29 +239,13 @@ export class GeminiLiveChartSession {
             tools: [{ functionDeclarations: [publishChartAnalysisTool] }],
           },
           callbacks: {
-            onopen: () => {
-              if (this.closed) {
-                clearTimeout(connectTimeout);
-                if (!settled) {
-                  settled = true;
-                  resolve();
-                }
-                return;
-              }
-              // Handshake succeeded!
-              clearTimeout(connectTimeout);
-              if (!settled) {
-                settled = true;
-                resolve();
-              }
-            },
             onmessage: (message: any) => {
               this.handleLiveMessage(message);
             },
             onerror: (err: any) => {
               const msg = err?.message || err?.error?.message || "Live session socket error";
               if (!settled) {
-                clearTimeout(connectTimeout);
+                if (connectTimeout) clearTimeout(connectTimeout);
                 settled = true;
                 reject(new Error(msg));
                 return;
@@ -270,68 +258,77 @@ export class GeminiLiveChartSession {
                 });
               }
             },
-            onclose: () => {
+            onclose: (ev: any) => {
               if (!settled) {
-                clearTimeout(connectTimeout);
+                if (connectTimeout) clearTimeout(connectTimeout);
                 settled = true;
-                reject(new Error("Gemini Live closed before open"));
+                const reason = ev?.reason ? `: ${ev.reason}` : "";
+                reject(new Error(`Gemini Live closed before open${reason}`));
               }
             },
           },
         })
-        .then((session) => {
-          if (this.closed) {
+        .then((liveSess) => {
+          if (connectTimeout) clearTimeout(connectTimeout);
+          if (!settled) {
+            settled = true;
+            resolve(liveSess);
+          } else {
             try {
-              session.close();
+              liveSess.close();
             } catch {}
-            return;
-          }
-          this.liveSession = session;
-          this.emit({ type: "ready", keyIndex: this.activeKeyIdx });
-
-          // Send initial real captured chart frame + Turn 1 prompt
-          try {
-            session.sendRealtimeInput({
-              video: {
-                data: initialFrame.data,
-                mimeType: initialFrame.mimeType,
-              },
-            });
-            const priceText = this.currentPriceStr ? ` বর্তমান প্রাইস: ${this.currentPriceStr}।` : "";
-            session.sendClientContent({
-              turns: [
-                {
-                  role: "user",
-                  parts: [
-                    {
-                      text: `বর্তমানে খোলা মার্কেট: ${this.currentMarket}। টাইমফ্রেম: ${this.currentTimeframe}।${priceText} এখন Turn 1: এই ওপেন থাকা মার্কেটের নাম স্পষ্টভাবে উল্লেখ করে সংক্ষেপে স্বাভাবিক বাংলায় বলো যে লাইভ চার্ট বিশ্লেষণ শুরু হচ্ছে।`,
-                    },
-                  ],
-                },
-              ],
-              turnComplete: true,
-            });
-          } catch (sendErr: any) {
-            if (!settled) {
-              settled = true;
-              reject(sendErr);
-            } else if (!this.closed) {
-              this.emit({
-                type: "error",
-                code: "GEMINI_SEND_ERROR",
-                message: sendErr?.message || "Failed sending chart to Gemini Live",
-              });
-            }
           }
         })
         .catch((err) => {
-          clearTimeout(connectTimeout);
+          if (connectTimeout) clearTimeout(connectTimeout);
           if (!settled) {
             settled = true;
             reject(err);
           }
         });
     });
+
+    if (this.closed) {
+      try {
+        session.close();
+      } catch {}
+      return;
+    }
+
+    this.liveSession = session;
+    this.emit({ type: "ready", keyIndex: this.activeKeyIdx });
+
+    // Send initial real captured chart frame + Turn 1 prompt
+    try {
+      session.sendRealtimeInput({
+        video: {
+          data: initialFrame.data,
+          mimeType: initialFrame.mimeType,
+        },
+      });
+      const priceText = this.currentPriceStr ? ` বর্তমান প্রাইস: ${this.currentPriceStr}।` : "";
+      session.sendClientContent({
+        turns: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: `বর্তমানে খোলা মার্কেট: ${this.currentMarket}। টাইমফ্রেম: ${this.currentTimeframe}।${priceText} এখন Turn 1: এই ওপেন থাকা মার্কেটের নাম স্পষ্টভাবে উল্লেখ করে সংক্ষেপে স্বাভাবিক বাংলায় বলো যে লাইভ চার্ট বিশ্লেষণ শুরু হচ্ছে।`,
+              },
+            ],
+          },
+        ],
+        turnComplete: true,
+      });
+    } catch (sendErr: any) {
+      if (!this.closed) {
+        this.emit({
+          type: "error",
+          code: "GEMINI_SEND_ERROR",
+          message: sendErr?.message || "Failed sending chart to Gemini Live",
+        });
+      }
+    }
   }
 
   public submitAnalyzeFrame(frameBase64: string, mimeType?: string, currentPrice?: string | number): void {
@@ -452,6 +449,7 @@ export class GeminiLiveChartSession {
       }
 
       if (responses.length > 0 && this.liveSession) {
+        this.postToolAudioSeen = false;
         try {
           this.liveSession.sendToolResponse({ functionResponses: responses });
         } catch (e) {}
@@ -465,6 +463,9 @@ export class GeminiLiveChartSession {
       if (Array.isArray(parts)) {
         for (const part of parts) {
           if (part?.inlineData?.data) {
+            if (this.analysisPublished) {
+              this.postToolAudioSeen = true;
+            }
             this.emit({
               type: "audio",
               data: part.inlineData.data,
@@ -476,6 +477,9 @@ export class GeminiLiveChartSession {
       }
 
       if (serverContent?.outputTranscription?.text) {
+        if (this.analysisPublished) {
+          this.postToolAudioSeen = true;
+        }
         this.emit({
           type: "transcript",
           text: String(serverContent.outputTranscription.text),
@@ -510,7 +514,7 @@ export class GeminiLiveChartSession {
                 turnComplete: true,
               });
             } catch (e) {}
-          } else if (this.analysisPublished) {
+          } else if (this.analysisPublished && this.postToolAudioSeen) {
             this.emit({ type: "complete" });
           }
         }

@@ -773,18 +773,19 @@ ON CONFLICT (key) DO NOTHING;`
 
     const session = new GeminiLiveChartSession((ev) => {
       writeSse(ev);
-      if (ev.type === "error" || ev.type === "complete") {
-        // Keep stream briefly open only if complete needs final flush, then end cleanly
-        if (ev.type === "error") {
+      if (ev.type === "error") {
+        cleanup();
+        if (!res.writableEnded) res.end();
+      } else if (ev.type === "complete") {
+        setTimeout(() => {
           cleanup();
           if (!res.writableEnded) res.end();
-        }
+        }, 300);
       }
     });
     sseSessions.set(sessionId, session);
     writeSse({ type: "session_id", sessionId });
 
-    req.on("close", cleanup);
     res.on("close", cleanup);
 
     const { market, timeframe, currentPrice, chartImageBase64, chartMimeType } = req.body || {};

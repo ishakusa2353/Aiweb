@@ -1,4 +1,13 @@
 javascript:(function(){
+  var __TP_SCRIPT_ORIGIN__ = '';
+  try {
+    if (document.currentScript && document.currentScript.src) {
+      var __tpUrl = new URL(document.currentScript.src);
+      if (__tpUrl && __tpUrl.origin && !/jsdelivr\.net|githubusercontent\.com/i.test(__tpUrl.hostname)) {
+        __TP_SCRIPT_ORIGIN__ = __tpUrl.origin;
+      }
+    }
+  } catch(e) {}
   // 🔒 MILITARY-GRADE ANTI-TAMPER & INSPECTION SHIELD
   try {
     document.addEventListener('contextmenu', function(e) {
@@ -5304,11 +5313,24 @@ javascript:(function(){
       }
     } catch(e){}
     try {
-      if (window && window.location && window.location.origin && /^https?:/i.test(window.location.origin)) {
-        return window.location.origin.replace(/\/+$/, '');
+      if (typeof window !== 'undefined' && window.__TRADEPILOT_BACKEND_URL__) {
+        return String(window.__TRADEPILOT_BACKEND_URL__).replace(/\/+$/, '');
       }
     } catch(e){}
-    return '';
+    try {
+      if (__TP_SCRIPT_ORIGIN__) {
+        return __TP_SCRIPT_ORIGIN__.replace(/\/+$/, '');
+      }
+    } catch(e){}
+    try {
+      if (window && window.location && window.location.origin && /^https?:/i.test(window.location.origin)) {
+        var h = window.location.hostname || '';
+        if (/localhost|127\.0\.0\.1|\.run\.app$|\.vercel\.app$/i.test(h)) {
+          return window.location.origin.replace(/\/+$/, '');
+        }
+      }
+    } catch(e){}
+    return 'https://ais-pre-anhgin7ighvwies242jykb-562202597253.asia-southeast1.run.app';
   }
 
   function createLoaderGeminiAudioPlayer() {
@@ -5577,7 +5599,7 @@ javascript:(function(){
         signal: sseAbort ? sseAbort.signal : undefined
       }).then(function(resp) {
         if (!resp.ok || !resp.body) {
-          if (!closed) handlers.onError('Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি।');
+          if (!closed) handlers.onError('Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি (HTTP ' + resp.status + ')।');
           return;
         }
         opened = true;
