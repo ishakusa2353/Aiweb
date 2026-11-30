@@ -717,5 +717,126 @@ export function speakScanTelemetry(
 }
 
 export function stopSpeechSynthesis(): void {
-  // Voice completely removed as requested
+  // Handled via Gemini Live audio session stop()
 }
+
+export function ensureAudioUnlocked(): AudioContext | null {
+  try {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+export interface GeminiLiveAudioPlayer {
+  enqueuePcmBase64: (base64Pcm: string) => void;
+  waitForDrain: (maxWaitMs?: number) => Promise<void>;
+  stop: () => void;
+}
+
+/**
+ * Gapless 24kHz 16-bit LE Mono PCM streaming player for Gemini Live Native Audio.
+ * Buffers are transient in-memory only and cleared immediately on stop().
+ */
+export function createGeminiLiveAudioPlayer(): GeminiLiveAudioPlayer {
+  const ctx = ensureAudioUnlocked();
+  const masterGain = ctx ? ctx.createGain() : null;
+  if (ctx && masterGain) {
+    masterGain.gain.setValueAtTime(1.0, ctx.currentTime);
+    masterGain.connect(ctx.destination);
+  }
+
+  let nextStartTime = ctx ? ctx.currentTime + 0.03 : 0;
+  let stopped = false;
+  const activeSources = new Set<AudioBufferSourceNode>();
+
+  const enqueuePcmBase64 = (base64Pcm: string) => {
+    if (stopped || !ctx || !masterGain || !base64Pcm) return;
+    try {
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const binary = atob(base64Pcm);
+      const len = binary.length;
+      if (len < 2) return;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+
+      const sampleCount = Math.floor(bytes.byteLength / 2);
+      const float32 = new Float32Array(sampleCount);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
+      for (let i = 0; i < sampleCount; i++) {
+        float32[i] = view.getInt16(i * 2, true) / 32768;
+      }
+
+      const audioBuffer = ctx.createBuffer(1, sampleCount, 24000);
+      audioBuffer.getChannelData(0).set(float32);
+
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuffer;
+      src.connect(masterGain);
+
+      const now = ctx.currentTime;
+      if (nextStartTime < now + 0.015) {
+        nextStartTime = now + 0.025;
+      }
+      src.start(nextStartTime);
+      nextStartTime += audioBuffer.duration;
+
+      activeSources.add(src);
+      src.onended = () => {
+        activeSources.delete(src);
+      };
+    } catch (e) {
+      console.warn('PCM audio decode error:', e);
+    }
+  };
+
+  const waitForDrain = (maxWaitMs = 9000): Promise<void> => {
+    if (stopped || !ctx) return Promise.resolve();
+    const startAt = Date.now();
+    return new Promise((resolve) => {
+      const check = () => {
+        if (stopped || Date.now() - startAt >= maxWaitMs) {
+          resolve();
+          return;
+        }
+        if (ctx.currentTime >= nextStartTime - 0.04 && activeSources.size === 0) {
+          resolve();
+          return;
+        }
+        setTimeout(check, 80);
+      };
+      check();
+    });
+  };
+
+  const stop = () => {
+    stopped = true;
+    activeSources.forEach((src) => {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {}
+    });
+    activeSources.clear();
+    if (masterGain && ctx) {
+      try {
+        masterGain.disconnect();
+      } catch {}
+    }
+  };
+
+  return {
+    enqueuePcmBase64,
+    waitForDrain,
+    stop,
+  };
+}
+

@@ -1,12 +1,15 @@
 import "dotenv/config";
 import express from "express";
 import http from "http";
+import crypto from "crypto";
 import path from "path";
 import fs from "fs";
+import { WebSocketServer, WebSocket } from "ws";
 import { createServer as createViteServer } from "vite";
 import { licenseDb, LicenseRecord, parseDurationToMs } from "./server/db.ts";
 import { generateBookmarkletCode, generateRawScriptCode, generateOfflineSignedKey } from "./server/bookmarkletTemplate.ts";
 import { runCompleteMultiTimeframeSimulation } from "./src/utils/paperSimulationEngine.ts";
+import { GeminiLiveChartSession, getConfiguredGeminiKeys } from "./server/geminiLiveService.ts";
 
 // Safe directory resolver for both dev tsx and bundled CJS production
 const getRootDir = () => process.cwd();
@@ -15,7 +18,7 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: "4mb" }));
 
   // CORS middleware for bookmarklet execution from any trading domain (Quotex, Pocket Option, etc.)
   app.use((req, res, next) => {
@@ -728,7 +731,173 @@ ON CONFLICT (key) DO NOTHING;`
     });
   });
 
+  // 6. GEMINI LIVE CHART ASSISTANT (Server-Side Only Keys + One-Click Transient Sessions)
+  const sseSessions = new Map<string, GeminiLiveChartSession>();
+
+  app.get("/api/gemini-live/status", (_req, res) => {
+    const keys = getConfiguredGeminiKeys();
+    res.json({ configured: keys.length > 0, keyCount: keys.length });
+  });
+
+  app.post("/api/gemini-live-sse/start", async (req, res) => {
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    if (typeof (res as any).flushHeaders === "function") {
+      (res as any).flushHeaders();
+    }
+
+    const sessionId = crypto.randomBytes(12).toString("hex");
+    let closed = false;
+
+    const writeSse = (payload: any) => {
+      if (closed || res.writableEnded) return;
+      try {
+        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      } catch {}
+    };
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(maxLifeTimer);
+      const s = sseSessions.get(sessionId);
+      if (s) {
+        s.close();
+        sseSessions.delete(sessionId);
+      }
+    };
+
+    const maxLifeTimer = setTimeout(cleanup, 45000);
+
+    const session = new GeminiLiveChartSession((ev) => {
+      writeSse(ev);
+      if (ev.type === "error" || ev.type === "complete") {
+        // Keep stream briefly open only if complete needs final flush, then end cleanly
+        if (ev.type === "error") {
+          cleanup();
+          if (!res.writableEnded) res.end();
+        }
+      }
+    });
+    sseSessions.set(sessionId, session);
+    writeSse({ type: "session_id", sessionId });
+
+    req.on("close", cleanup);
+    res.on("close", cleanup);
+
+    const { market, timeframe, currentPrice, chartImageBase64, chartMimeType } = req.body || {};
+    await session.start({
+      market,
+      timeframe,
+      currentPrice,
+      chartImageBase64,
+      chartMimeType,
+    });
+  });
+
+  app.post("/api/gemini-live-sse/analyze", (req, res) => {
+    const { sessionId, chartImageBase64, chartMimeType, currentPrice } = req.body || {};
+    const session = typeof sessionId === "string" ? sseSessions.get(sessionId) : undefined;
+    if (!session) {
+      return res.status(404).json({ ok: false, error: "Session not found or expired" });
+    }
+    session.submitAnalyzeFrame(chartImageBase64, chartMimeType, currentPrice);
+    res.json({ ok: true });
+  });
+
+  app.post("/api/gemini-live-sse/close", (req, res) => {
+    const { sessionId } = req.body || {};
+    const session = typeof sessionId === "string" ? sseSessions.get(sessionId) : undefined;
+    if (session) {
+      session.close();
+      sseSessions.delete(sessionId);
+    }
+    res.json({ ok: true });
+  });
+
   const httpServer = http.createServer(app);
+  const geminiWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4 * 1024 * 1024,
+  });
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    try {
+      const urlPath = (req.url || "").split("?")[0];
+      if (urlPath === "/api/gemini-live-ws") {
+        geminiWss.handleUpgrade(req, socket, head, (ws) => {
+          geminiWss.emit("connection", ws, req);
+        });
+      }
+    } catch {
+      try {
+        socket.destroy();
+      } catch {}
+    }
+  });
+
+  geminiWss.on("connection", (ws: WebSocket) => {
+    let liveController: GeminiLiveChartSession | null = null;
+    const maxLifeTimer = setTimeout(() => {
+      try {
+        ws.close(1000, "Session timeout");
+      } catch {}
+    }, 45000);
+
+    const safeSend = (payload: any) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify(payload));
+        } catch {}
+      }
+    };
+
+    const cleanup = () => {
+      clearTimeout(maxLifeTimer);
+      if (liveController) {
+        liveController.close();
+        liveController = null;
+      }
+    };
+
+    ws.on("message", async (raw) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        safeSend({ type: "error", code: "BAD_JSON", message: "Invalid JSON payload" });
+        return;
+      }
+
+      if (msg?.type === "start") {
+        if (liveController) {
+          liveController.close();
+        }
+        liveController = new GeminiLiveChartSession((ev) => safeSend(ev));
+        await liveController.start({
+          market: msg.market,
+          timeframe: msg.timeframe,
+          currentPrice: msg.currentPrice,
+          chartImageBase64: msg.chartImageBase64,
+          chartMimeType: msg.chartMimeType,
+        });
+      } else if (msg?.type === "analyze") {
+        if (liveController) {
+          liveController.submitAnalyzeFrame(msg.chartImageBase64, msg.chartMimeType, msg.currentPrice);
+        }
+      } else if (msg?.type === "close") {
+        cleanup();
+        try {
+          ws.close(1000, "Client finished");
+        } catch {}
+      }
+    });
+
+    ws.on("close", cleanup);
+    ws.on("error", cleanup);
+  });
 
   // Vite middleware in dev or static files in production
   if (process.env.NODE_ENV !== "production") {

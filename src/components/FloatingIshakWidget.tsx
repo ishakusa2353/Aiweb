@@ -8,7 +8,8 @@ import {
   playSlide1LaserSound,
   playSlide2CaptureSound,
   playSlide3AnalysisSound,
-  playSlide4ResultSound
+  playSlide4ResultSound,
+  ensureAudioUnlocked
 } from '../utils/audio';
 import { TIME_OPTIONS } from '../data/markets';
 import { SignalData } from '../types';
@@ -18,6 +19,12 @@ import { evaluateMarketData, Candle } from '../utils/marketAnalysisEngine';
 import { getBackgroundMarketData } from '../utils/backgroundMarketStream';
 import { IshakRoundNumberTerminal } from './IshakRoundNumberTerminal';
 import { TradePilotGlassWorkflow, WorkflowSlide } from './TradePilotGlassWorkflow';
+import {
+  captureVisibleChartFrame,
+  startGeminiLiveChartSession,
+  type ActiveGeminiLiveSession,
+  type GeminiChartAnalysis
+} from '../utils/geminiLiveClient';
 
 interface FloatingIshakWidgetProps {
   soundEnabled: boolean;
@@ -571,9 +578,23 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
     return '$100';
   };
 
+  const activeScanCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (activeScanCleanupRef.current) {
+        activeScanCleanupRef.current();
+        activeScanCleanupRef.current = null;
+      }
+    };
+  }, []);
+
   // Primary Single Click Handler: Setup & Instant Scan
   const triggerScan = async () => {
     if (isScanning || verifying) return;
+
+    // Unlock Web Audio synchronously inside user click gesture
+    ensureAudioUnlocked();
 
     try {
       setInjectedTradesCount(999);
@@ -652,7 +673,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         };
         setActiveLicense(updated);
         try { localStorage.setItem('ISHAK_AI_LICENSE', JSON.stringify(updated)); } catch (e) {}
-        startScanProcess();
+        await startScanProcess();
       } else {
         try { localStorage.removeItem('ISHAK_AI_LICENSE'); } catch (e) {}
         setActiveLicense(null);
@@ -668,7 +689,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         String(curLicense.traderId).trim() === String(liveTid).trim() &&
         (!curLicense.exp || Date.now() < curLicense.exp)
       ) {
-        startScanProcess();
+        await startScanProcess();
       } else {
         setShowKeyModal(true);
         showToast('❌ লাইসেন্স যাচাই করা যায়নি! অনুগ্রহ করে ইন্টারনেট সংযোগ ও ট্রেডার আইডি চেক করুন।', true);
@@ -676,128 +697,220 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
     }
   };
 
-  const startScanProcess = () => {
+  const startScanProcess = async () => {
     if (isScanning) return;
+
+    // Close any lingering prior session before starting fresh
+    if (activeScanCleanupRef.current) {
+      activeScanCleanupRef.current();
+      activeScanCleanupRef.current = null;
+    }
+
+    // 1. Capture ONLY real visible chart frame (zero fake screenshots/data)
+    let initialCapture = await captureVisibleChartFrame(true);
+    if (!initialCapture.base64 || initialCapture.error) {
+      showToast(
+        initialCapture.error || 'দৃশ্যমান চার্ট ক্যাপচার করা যায়নি। অনুগ্রহ করে চার্ট দৃশ্যমান রেখে আবার চেষ্টা করুন।',
+        true
+      );
+      return;
+    }
 
     setIsScanning(true);
     setScanProgress(0);
     setScanDots('.');
     setHudResult(null);
 
-    // Get fresh background market feed
+    // Get live detected market metadata & visible candles for Slide 2/3 workflow preview
     const bgMarket = getBackgroundMarketData();
     const liveAsset = bgMarket.currentPair || detectedAsset || 'USD/BDT (OTC)';
-    const liveCandle = bgMarket.runningCandle;
     const dur = tradeDuration || 5;
     const durationStr = dur >= 60 ? `${dur / 60}M` : `${dur}S`;
 
-    // Real candles analysis
-    let parsedCandles: Candle[] = [...bgMarket.candles];
+    const parsedCandles: Candle[] = [...bgMarket.candles];
     if (bgMarket.runningCandle) {
       parsedCandles.push(bgMarket.runningCandle);
     }
-    const initialAnalysis = evaluateMarketData(parsedCandles, [bgMarket.currentPrice], dur);
-    const determinedIsCall = (initialAnalysis.isCall !== null && typeof initialAnalysis.isCall === 'boolean')
-      ? initialAnalysis.isCall
-      : (liveCandle.close >= liveCandle.open);
-
-    // Genuine dynamic confidence calculation based on real indicator confluence (never fixed 80%)
-    const confScoreSpread = Math.abs(initialAnalysis.confluenceScore || 0);
-    const spreadBonus = Math.min(10, Math.floor((confScoreSpread / 30) * 10));
-    const rsiVal = initialAnalysis.indicators?.rsi14 || 50;
-    const rsiConviction = (determinedIsCall && rsiVal >= 55) || (!determinedIsCall && rsiVal <= 45) ? 4 : 1;
-    const emaAligned = initialAnalysis.indicators?.ema5 && initialAnalysis.indicators?.ema9
-      ? ((determinedIsCall && initialAnalysis.indicators.ema5 > initialAnalysis.indicators.ema9) ||
-         (!determinedIsCall && initialAnalysis.indicators.ema5 < initialAnalysis.indicators.ema9))
-      : false;
-    const confidenceScore = Math.min(94, Math.max(76, 76 + spreadBonus + rsiConviction + (emaAligned ? 3 : 0)));
-
-    // Dynamic Support & Resistance levels from real market analysis
+    const baselineLevels = evaluateMarketData(parsedCandles, [bgMarket.currentPrice], dur);
     const stepDelta = bgMarket.currentPrice > 100 ? 0.85 : 0.00095;
-    const resPrice = initialAnalysis.indicators.supportResistance?.resistance || (bgMarket.currentPrice + stepDelta);
-    const supPrice = initialAnalysis.indicators.supportResistance?.support || (bgMarket.currentPrice - stepDelta);
-    const trendLabel = initialAnalysis.trendLabel || (determinedIsCall ? 'Uptrend' : 'Downtrend');
-    const patternLabel = initialAnalysis.pattern || (determinedIsCall ? 'Bullish Continuation...' : 'Bearish Engulfing...');
+    const fallbackRes = baselineLevels.indicators.supportResistance?.resistance || (bgMarket.currentPrice + stepDelta);
+    const fallbackSup = baselineLevels.indicators.supportResistance?.support || (bgMarket.currentPrice - stepDelta);
 
     setWorkflowData({
       pairName: liveAsset,
       candles: parsedCandles,
       runningCandle: bgMarket.runningCandle,
       currentPrice: bgMarket.currentPrice,
-      isCall: determinedIsCall,
-      confidenceScore,
-      resistancePrice: resPrice,
-      supportPrice: supPrice,
-      trendLabel,
-      patternLabel,
+      isCall: true,
+      confidenceScore: 0,
+      resistancePrice: fallbackRes,
+      supportPrice: fallbackSup,
+      trendLabel: 'Analyzing...',
+      patternLabel: 'Live Visual Scan...',
       timeframeLabel: durationStr,
     });
+
+    let aborted = false;
+    let slide4Opened = false;
+    let minSlide3Reached = false;
+    let geminiResult: GeminiChartAnalysis | null = null;
+    let liveSession: ActiveGeminiLiveSession | null = null;
+    const timers: any[] = [];
+    let transientFrameData: string | null = initialCapture.base64;
+    let transientFrameMime = initialCapture.mimeType || 'image/jpeg';
+
+    const cleanupSession = (resetUi = true) => {
+      if (aborted) return;
+      aborted = true;
+      timers.forEach((id) => clearTimeout(id));
+      timers.length = 0;
+      transientFrameData = null;
+      if (liveSession) {
+        liveSession.close();
+        liveSession = null;
+      }
+      activeScanCleanupRef.current = null;
+      if (resetUi) {
+        setWorkflowSlide('IDLE');
+        setIsScanning(false);
+        setFlySignal(null);
+        setBadgeText(dur >= 60 ? `${dur / 60}M` : `${dur}S`);
+      }
+    };
+
+    activeScanCleanupRef.current = () => cleanupSession(true);
+
+    const revealSlide4IfReady = () => {
+      if (aborted || slide4Opened || !minSlide3Reached || !geminiResult) return;
+      slide4Opened = true;
+
+      const finalIsCall = geminiResult.isCall;
+      const finalProb = geminiResult.probability;
+      const parsedRes = parseFloat(geminiResult.resistance);
+      const parsedSup = parseFloat(geminiResult.support);
+
+      setWorkflowData((prev) => ({
+        ...prev,
+        isCall: finalIsCall,
+        confidenceScore: finalProb,
+        resistancePrice: Number.isFinite(parsedRes) ? parsedRes : prev.resistancePrice,
+        supportPrice: Number.isFinite(parsedSup) ? parsedSup : prev.supportPrice,
+        trendLabel: geminiResult!.trend,
+        patternLabel: geminiResult!.pattern,
+      }));
+
+      setWorkflowSlide('SLIDE4_DIRECTION');
+      executeQuotexTrade(finalIsCall);
+      if (soundEnabled) {
+        playSlide4ResultSound(finalIsCall);
+      }
+      setFlySignal(finalIsCall ? 'UP' : 'DOWN');
+      setBadgeText(finalIsCall ? 'BUY ⬆' : 'SELL ⬇');
+
+      // Keep Slide 4 visible until at least 2.8s AND Gemini Live audio completes naturally
+      const waitMinDisplay = new Promise<void>((r) => {
+        const tMin = setTimeout(r, 2800);
+        timers.push(tMin);
+      });
+      const waitVoice = liveSession ? liveSession.waitForAudioDrain(7500) : Promise.resolve();
+
+      Promise.all([waitMinDisplay, waitVoice]).then(() => {
+        if (aborted) return;
+        cleanupSession(true);
+
+        if (autoPilotRef.current) {
+          setBadgeText('AUTO 🤖');
+          if (autoPilotTimerRef.current) clearTimeout(autoPilotTimerRef.current);
+          const autoCooldown = Math.max(2500, dur * 1000);
+          autoPilotTimerRef.current = setTimeout(() => {
+            if (autoPilotRef.current) {
+              triggerScan();
+            }
+          }, autoCooldown);
+        }
+      });
+    };
+
+    // Connect one-click Gemini Live session on server
+    liveSession = startGeminiLiveChartSession(
+      {
+        market: liveAsset,
+        timeframe: durationStr,
+        currentPrice: bgMarket.currentPrice,
+        chartImageBase64: transientFrameData,
+        chartMimeType: transientFrameMime,
+      },
+      {
+        onAnalysis: (result) => {
+          if (aborted) return;
+          geminiResult = result;
+          revealSlide4IfReady();
+        },
+        onError: (errMsg) => {
+          if (aborted) return;
+          cleanupSession(true);
+          showToast(errMsg || 'Gemini Live বিশ্লেষণ সম্পন্ন করা যায়নি।', true);
+        },
+      }
+    );
 
     if (soundEnabled) {
       playSlide1LaserSound(1.6);
     }
 
-    // 🌟 4-SLIDE SEQUENCING WITH EXACT SYNCHRONIZED AUDIO
     // Slide 1: Initial Scan (0 - 1600ms)
     setWorkflowSlide('SLIDE1_SWEEP');
 
-    // Slide 2: Chart Capture (1600ms - 4800ms -> 3200ms)
-    const tSlide2 = setTimeout(() => {
-      setWorkflowSlide('SLIDE2_CAPTURE');
-      if (soundEnabled) {
-        playSlide2CaptureSound(3.2);
-      }
-    }, 1600);
+    // Slide 2: Chart Capture (1600ms - 4800ms)
+    timers.push(
+      setTimeout(() => {
+        if (aborted) return;
+        setWorkflowSlide('SLIDE2_CAPTURE');
+        if (soundEnabled) {
+          playSlide2CaptureSound(3.2);
+        }
+      }, 1600)
+    );
 
-    // Slide 3: Circuit Analysis & Candlestick Zoom (4800ms - 8400ms -> 3600ms)
-    const tSlide3 = setTimeout(() => {
-      setWorkflowSlide('SLIDE3_CIRCUIT_ANALYSIS');
-      if (soundEnabled) {
-        playSlide3AnalysisSound(3.6);
-      }
-    }, 4800);
+    // Slide 3: Circuit Analysis & Send Updated Frame to Gemini Live (4800ms)
+    timers.push(
+      setTimeout(async () => {
+        if (aborted) return;
+        setWorkflowSlide('SLIDE3_CIRCUIT_ANALYSIS');
+        if (soundEnabled) {
+          playSlide3AnalysisSound(3.6);
+        }
 
-    // Slide 4: Direction Result (8400ms - 11200ms -> 2800ms)
-    const tSlide4 = setTimeout(() => {
-      setWorkflowSlide('SLIDE4_DIRECTION');
+        const freshFrame = await captureVisibleChartFrame(false);
+        if (aborted) return;
+        const latestBg = getBackgroundMarketData();
+        const frameToSend = freshFrame.base64 || transientFrameData;
+        const mimeToSend = freshFrame.mimeType || transientFrameMime;
+        transientFrameData = null; // Clear temporary buffer immediately after dispatch
 
-      // Dispatch real trade execution on broker immediately
-      executeQuotexTrade(determinedIsCall);
-      if (soundEnabled) {
-        playSlide4ResultSound(determinedIsCall);
-      }
+        if (frameToSend && liveSession) {
+          liveSession.sendAnalyzeFrame(frameToSend, mimeToSend, latestBg?.currentPrice || bgMarket.currentPrice);
+        }
+      }, 4800)
+    );
 
-      setFlySignal(determinedIsCall ? 'UP' : 'DOWN');
-      setBadgeText(determinedIsCall ? 'BUY ⬆' : 'SELL ⬇');
-    }, 8400);
+    // Earliest Slide 4 Reveal Window (8400ms)
+    timers.push(
+      setTimeout(() => {
+        if (aborted) return;
+        minSlide3Reached = true;
+        revealSlide4IfReady();
+      }, 8400)
+    );
 
-    // Finalize and Dismiss
-    const tFinish = setTimeout(() => {
-      setWorkflowSlide('IDLE');
-      setIsScanning(false);
-      setFlySignal(null);
-
-      // 🤖 Auto-Pilot Continuous Mode Loop
-      if (autoPilotRef.current) {
-        setBadgeText('AUTO 🤖');
-        if (autoPilotTimerRef.current) clearTimeout(autoPilotTimerRef.current);
-        const autoCooldown = Math.max(2500, dur * 1000);
-        autoPilotTimerRef.current = setTimeout(() => {
-          if (autoPilotRef.current) {
-            triggerScan();
-          }
-        }, autoCooldown);
-      } else {
-        setBadgeText(dur >= 60 ? `${dur / 60}M` : `${dur}S`);
-      }
-    }, 11200);
-
-    return () => {
-      clearTimeout(tSlide2);
-      clearTimeout(tSlide3);
-      clearTimeout(tSlide4);
-      clearTimeout(tFinish);
-    };
+    // Hard safety timeout (20s) — fail transparently if Gemini did not return analysis, never fake
+    timers.push(
+      setTimeout(() => {
+        if (aborted || slide4Opened) return;
+        cleanupSession(true);
+        showToast('Gemini AI চার্ট বিশ্লেষণের উত্তর পাওয়া যায়নি (সময় শেষ)। অনুগ্রহ করে আবার চেষ্টা করুন।', true);
+      }, 20000)
+    );
   };
 
   const handleVerifyKey = async (e: React.FormEvent) => {
@@ -904,7 +1017,13 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         trendLabel={workflowData.trendLabel}
         patternLabel={workflowData.patternLabel}
         timeframeLabel={workflowData.timeframeLabel}
-        onClose={() => setWorkflowSlide('IDLE')}
+        onClose={() => {
+          if (activeScanCleanupRef.current) {
+            activeScanCleanupRef.current();
+          } else {
+            setWorkflowSlide('IDLE');
+          }
+        }}
       />
       {/* 🚀 3. STYLISH SQUIRCLE BOT BADGE WITH MODERN SQUARE ANIMATION */}
       <div
