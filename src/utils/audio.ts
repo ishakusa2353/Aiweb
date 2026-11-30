@@ -735,12 +735,12 @@ export function ensureAudioUnlocked(): AudioContext | null {
 export interface GeminiLiveAudioPlayer {
   enqueuePcmBase64: (base64Pcm: string) => void;
   waitForDrain: (maxWaitMs?: number) => Promise<void>;
-  stop: () => void;
+  stop: (graceful?: boolean) => void;
 }
 
 /**
  * Gapless 24kHz 16-bit LE Mono PCM streaming player for Gemini Live Native Audio.
- * Buffers are transient in-memory only and cleared immediately on stop().
+ * Buffers are transient in-memory only and cleared on stop().
  */
 export function createGeminiLiveAudioPlayer(): GeminiLiveAudioPlayer {
   const ctx = ensureAudioUnlocked();
@@ -752,7 +752,16 @@ export function createGeminiLiveAudioPlayer(): GeminiLiveAudioPlayer {
 
   let nextStartTime = ctx ? ctx.currentTime + 0.03 : 0;
   let stopped = false;
+  let forceStopped = false;
   const activeSources = new Set<AudioBufferSourceNode>();
+
+  const disconnectMasterIfEmpty = () => {
+    if (stopped && activeSources.size === 0 && masterGain && ctx) {
+      try {
+        masterGain.disconnect();
+      } catch {}
+    }
+  };
 
   const enqueuePcmBase64 = (base64Pcm: string) => {
     if (stopped || !ctx || !masterGain || !base64Pcm) return;
@@ -792,22 +801,23 @@ export function createGeminiLiveAudioPlayer(): GeminiLiveAudioPlayer {
       activeSources.add(src);
       src.onended = () => {
         activeSources.delete(src);
+        disconnectMasterIfEmpty();
       };
     } catch (e) {
       console.warn('PCM audio decode error:', e);
     }
   };
 
-  const waitForDrain = (maxWaitMs = 9000): Promise<void> => {
-    if (stopped || !ctx) return Promise.resolve();
+  const waitForDrain = (maxWaitMs = 12000): Promise<void> => {
+    if (forceStopped || !ctx) return Promise.resolve();
     const startAt = Date.now();
     return new Promise((resolve) => {
       const check = () => {
-        if (stopped || Date.now() - startAt >= maxWaitMs) {
+        if (forceStopped || Date.now() - startAt >= maxWaitMs) {
           resolve();
           return;
         }
-        if (ctx.currentTime >= nextStartTime - 0.04 && activeSources.size === 0) {
+        if (ctx.currentTime >= nextStartTime + 0.04 && activeSources.size === 0) {
           resolve();
           return;
         }
@@ -817,8 +827,12 @@ export function createGeminiLiveAudioPlayer(): GeminiLiveAudioPlayer {
     });
   };
 
-  const stop = () => {
+  const stop = (graceful = false) => {
     stopped = true;
+    if (graceful && activeSources.size > 0) {
+      return;
+    }
+    forceStopped = true;
     activeSources.forEach((src) => {
       try {
         src.stop();

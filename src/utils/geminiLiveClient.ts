@@ -312,7 +312,7 @@ export interface LiveSessionHandlers {
 export interface ActiveGeminiLiveSession {
   sendAnalyzeFrame: (base64: string, mimeType: string, currentPrice?: string | number) => void;
   waitForAudioDrain: (maxWaitMs?: number) => Promise<void>;
-  close: () => void;
+  close: (graceful?: boolean) => void;
 }
 
 const DIRECT_GEMINI_B64_KEYS = [
@@ -404,6 +404,7 @@ export function startGeminiLiveChartSession(
   let directAnalysisPublished = false;
   let directPostToolAudioSeen = false;
   let directNudgeSent = false;
+  let turn2SpeechComplete = false;
   let directPendingAnalyze: { data: string; mimeType: string; currentPrice?: string } | null = null;
 
   const baseHttpUrl =
@@ -429,8 +430,10 @@ export function startGeminiLiveChartSession(
     } else if (ev.type === 'analysis' && ev.data) {
       handlers.onAnalysis(ev.data as GeminiChartAnalysis);
     } else if (ev.type === 'complete') {
+      turn2SpeechComplete = true;
       handlers.onComplete?.();
     } else if (ev.type === 'error') {
+      turn2SpeechComplete = true;
       handlers.onError(ev.message || 'Gemini Live সেশন ত্রুটি ঘটেছে।');
     }
   };
@@ -465,7 +468,7 @@ export function startGeminiLiveChartSession(
             role: 'user',
             parts: [
               {
-                text: `এখন Turn 2 (${marketStr}, টাইমফ্রেম: ${timeframeStr}।${pNote}): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, আগের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স, প্রাইস অ্যাকশন ও মোমেন্টাম পর্যবেক্ষণ করো। প্রথমে publish_chart_analysis টুল কল করো, এবং তারপর বাংলায় বলো: "বিশ্লেষণ সম্পন্ন হয়েছে।" ও খুব সংক্ষেপে পরবর্তী ক্যান্ডেলে মার্কেট কত শতাংশ উপরে বা নিচে যাওয়ার সম্ভাবনা রয়েছে তা বলো।`,
+                text: `এখন Turn 2 (${marketStr}, টাইমফ্রেম: ${timeframeStr}।${pNote}): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স ও প্রাইস অ্যাকশন দেখে এখনই publish_chart_analysis টুল কল করো। কোনো অতিরিক্ত কথা, শতাংশ বা নমস্কার বলবে না—টুল কলের পর শুধুমাত্র বলো: CALL হলে "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" অথবা PUT হলে "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"`,
               },
             ],
           },
@@ -496,13 +499,15 @@ export function startGeminiLiveChartSession(
     let lastErr = '';
 
     const systemInstruction = [
-      'You are TradePilot, an educational live trading chart assistant speaking naturally in clear, polite Bengali.',
-      'Strictly observe ONLY what is actually visible in the provided chart image(s) — visible candles, previous candles, wicks, body size, trend, support, resistance, price action, and momentum — along with the detected open market name and timeframe.',
-      'Never invent hidden data and never present an estimate or speculation as certainty.',
+      'You are a concise trading voice indicator speaking ONLY in Bengali with ZERO greetings, ZERO intro, ZERO filler words, and ZERO extra explanations.',
+      'NEVER say নমস্কার, হ্যালো, স্বাগতম, আমি TradePilot, or any greeting, disclaimer, or extra sentence.',
+      'Strictly observe ONLY what is actually visible in the provided chart image(s) (candles, wicks, body, trend, support, resistance, price action, momentum) to decide tool parameters.',
       'Session flow:',
-      '1) Turn 1 (Opening): Greet concisely in natural Bengali as TradePilot, clearly naming the exact currently open market provided by the user, and say that you are starting to analyze its live chart. Keep Turn 1 brief (1 to 2 short sentences, ~2.5 seconds). Do NOT call publish_chart_analysis in Turn 1.',
-      '2) Turn 2 (Final Result): When prompted to complete the analysis with the latest chart frame, inspect the candles, wicks, body, trend, support, resistance, price action, and momentum, then IMMEDIATELY call the `publish_chart_analysis` tool.',
-      '3) Spoken Conclusion after tool confirmation: Start clearly with "বিশ্লেষণ সম্পন্ন হয়েছে।" and then in ONE short sentence (no long explanation), state whether the next candle has higher upward (উপরে যাওয়ার) or downward (নিচে যাওয়ার) probability and the exact probability percentage matching `publish_chart_analysis`.',
+      '1) Turn 1 (Scan Start): Speak ONLY this exact one short Bengali sentence (replacing <MARKET> with the exact open market name): "আমি <MARKET> মার্কেট বিশ্লেষণ করছি।" Do NOT say anything else and do NOT call publish_chart_analysis in Turn 1.',
+      '2) Turn 2 (Direction Decision): Inspect the latest visible chart frame and IMMEDIATELY call the `publish_chart_analysis` tool.',
+      '3) Spoken Conclusion right after tool confirmation: Speak ONLY ONE short Bengali sentence with NO extra words, NO percentages, and NO greetings:',
+      '- If direction is CALL: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"',
+      '- If direction is PUT: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"',
     ].join('\n');
 
     const setupPayload = {
@@ -640,7 +645,6 @@ export function startGeminiLiveChartSession(
                 },
               },
             });
-            const priceText = priceStr ? ` বর্তমান প্রাইস: ${priceStr}।` : '';
             directSendJson({
               clientContent: {
                 turns: [
@@ -648,7 +652,7 @@ export function startGeminiLiveChartSession(
                     role: 'user',
                     parts: [
                       {
-                        text: `বর্তমানে খোলা মার্কেট: ${marketStr}। টাইমফ্রেম: ${timeframeStr}।${priceText} এখন Turn 1: এই ওপেন থাকা মার্কেটের নাম স্পষ্টভাবে উল্লেখ করে সংক্ষেপে স্বাভাবিক বাংলায় বলো যে লাইভ চার্ট বিশ্লেষণ শুরু হচ্ছে।`,
+                        text: `বর্তমান খোলা মার্কেট: ${marketStr}। কোনো নমস্কার, হ্যালো বা অতিরিক্ত কথা বলবে না। এখন শুধুমাত্র এই একটি লাইন বলো: "আমি ${marketStr} মার্কেট বিশ্লেষণ করছি।"`,
                       },
                     ],
                   },
@@ -703,7 +707,9 @@ export function startGeminiLiveChartSession(
                     direction: result.direction,
                     probability: result.probability,
                     instruction:
-                      'Now say "বিশ্লেষণ সম্পন্ন হয়েছে।" and in one short Bengali sentence state the exact probability percentage for upward (if CALL) or downward (if PUT) movement on the next candle.',
+                      result.direction === 'CALL'
+                        ? 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"'
+                        : 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"',
                   },
                 });
               }
@@ -746,7 +752,7 @@ export function startGeminiLiveChartSession(
                           role: 'user',
                           parts: [
                             {
-                              text: 'Call the `publish_chart_analysis` tool right now with direction ("CALL" or "PUT"), probability, trend, pattern, support, and resistance based on the chart image, then briefly state "বিশ্লেষণ সম্পন্ন হয়েছে।" and the percentage.',
+                              text: 'Call the `publish_chart_analysis` tool right now based on the chart image, then speak ONLY "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" (if CALL) or "নিশ্চিন্তে সেল ট্রেড করতে পারেন।" (if PUT) with no extra words.',
                             },
                           ],
                         },
@@ -755,6 +761,7 @@ export function startGeminiLiveChartSession(
                     },
                   });
                 } else if (directAnalysisPublished && directPostToolAudioSeen) {
+                  turn2SpeechComplete = true;
                   handlers.onComplete?.();
                 }
               }
@@ -766,7 +773,10 @@ export function startGeminiLiveChartSession(
           if (!directSetupReady && !closed) {
             failAndRotate(`WebSocket error on Key #${keyIdx + 1}`);
           } else if (!closed && !directAnalysisPublished) {
+            turn2SpeechComplete = true;
             handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
+          } else if (directAnalysisPublished) {
+            turn2SpeechComplete = true;
           }
         };
 
@@ -774,7 +784,10 @@ export function startGeminiLiveChartSession(
           if (!directSetupReady && !closed) {
             failAndRotate(ev?.reason || `Close code ${ev?.code || 1006}`);
           } else if (!closed && !directAnalysisPublished) {
+            turn2SpeechComplete = true;
             handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
+          } else if (directAnalysisPublished) {
+            turn2SpeechComplete = true;
           }
         };
       } catch (err: any) {
@@ -917,11 +930,18 @@ export function startGeminiLiveChartSession(
         }).catch(() => {});
       }
     },
-    waitForAudioDrain: async (maxWaitMs = 9000) => {
+    waitForAudioDrain: async (maxWaitMs = 12000) => {
       if (!audioPlayer) return;
-      await audioPlayer.waitForDrain(maxWaitMs);
+      const startedAt = Date.now();
+      const generationDeadline = startedAt + Math.max(4500, maxWaitMs - 2500);
+      while (!closed && !turn2SpeechComplete && Date.now() < generationDeadline) {
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      if (closed || !audioPlayer) return;
+      const remaining = Math.max(2000, maxWaitMs - (Date.now() - startedAt));
+      await audioPlayer.waitForDrain(remaining);
     },
-    close: () => {
+    close: (graceful = false) => {
       if (closed) return;
       closed = true;
       directPendingAnalyze = null;
@@ -959,7 +979,7 @@ export function startGeminiLiveChartSession(
         sseController = null;
       }
       if (audioPlayer) {
-        audioPlayer.stop();
+        audioPlayer.stop(graceful);
         audioPlayer = null;
       }
     },

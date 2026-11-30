@@ -5342,7 +5342,14 @@ javascript:(function(){
     }
     var nextStartTime = ctx ? ctx.currentTime + 0.03 : 0;
     var stopped = false;
+    var forceStopped = false;
     var activeSources = [];
+
+    function disconnectMasterIfEmpty() {
+      if (stopped && activeSources.length === 0 && masterGain && ctx) {
+        try { masterGain.disconnect(); } catch(e){}
+      }
+    }
 
     return {
       enqueuePcmBase64: function(base64Pcm) {
@@ -5373,24 +5380,29 @@ javascript:(function(){
           src.onended = function() {
             var idx = activeSources.indexOf(src);
             if (idx >= 0) activeSources.splice(idx, 1);
+            disconnectMasterIfEmpty();
           };
         } catch(e){}
       },
       waitForDrain: function(maxWaitMs, cb) {
-        if (stopped || !ctx) { cb(); return; }
+        if (forceStopped || !ctx) { cb(); return; }
         var startAt = Date.now();
-        var limit = maxWaitMs || 8500;
+        var limit = maxWaitMs || 12000;
         (function pollDrain() {
-          if (stopped || Date.now() - startAt >= limit) { cb(); return; }
-          if (ctx.currentTime >= nextStartTime - 0.04 && activeSources.length === 0) {
+          if (forceStopped || Date.now() - startAt >= limit) { cb(); return; }
+          if (ctx.currentTime >= nextStartTime + 0.04 && activeSources.length === 0) {
             cb();
             return;
           }
           setTimeout(pollDrain, 80);
         })();
       },
-      stop: function() {
+      stop: function(graceful) {
         stopped = true;
+        if (graceful && activeSources.length > 0) {
+          return;
+        }
+        forceStopped = true;
         for (var i = 0; i < activeSources.length; i++) {
           try { activeSources[i].stop(); activeSources[i].disconnect(); } catch(e){}
         }
@@ -5611,6 +5623,7 @@ javascript:(function(){
     var analysisPublished = false;
     var postToolAudioSeen = false;
     var nudgeSent = false;
+    var turn2SpeechComplete = false;
     var pendingAnalyze = null;
     var connectTimer = null;
 
@@ -5637,13 +5650,15 @@ javascript:(function(){
     var lastErrorMsg = '';
 
     var systemInstructionText = [
-      'You are TradePilot, an educational live trading chart assistant speaking naturally in clear, polite Bengali.',
-      'Strictly observe ONLY what is actually visible in the provided chart image(s) — visible candles, previous candles, wicks, body size, trend, support, resistance, price action, and momentum — along with the detected open market name and timeframe.',
-      'Never invent hidden data and never present an estimate or speculation as certainty.',
+      'You are a concise trading voice indicator speaking ONLY in Bengali with ZERO greetings, ZERO intro, ZERO filler words, and ZERO extra explanations.',
+      'NEVER say নমস্কার, হ্যালো, স্বাগতম, আমি TradePilot, or any greeting, disclaimer, or extra sentence.',
+      'Strictly observe ONLY what is actually visible in the provided chart image(s) (candles, wicks, body, trend, support, resistance, price action, momentum) to decide tool parameters.',
       'Session flow:',
-      '1) Turn 1 (Opening): Greet concisely in natural Bengali as TradePilot, clearly naming the exact currently open market provided by the user, and say that you are starting to analyze its live chart. Keep Turn 1 brief (1 to 2 short sentences, ~2.5 seconds). Do NOT call publish_chart_analysis in Turn 1.',
-      '2) Turn 2 (Final Result): When prompted to complete the analysis with the latest chart frame, inspect the candles, wicks, body, trend, support, resistance, price action, and momentum, then IMMEDIATELY call the `publish_chart_analysis` tool.',
-      '3) Spoken Conclusion after tool confirmation: Start clearly with "বিশ্লেষণ সম্পন্ন হয়েছে।" and then in ONE short sentence (no long explanation), state whether the next candle has higher upward (উপরে যাওয়ার) or downward (নিচে যাওয়ার) probability and the exact probability percentage matching `publish_chart_analysis`.'
+      '1) Turn 1 (Scan Start): Speak ONLY this exact one short Bengali sentence (replacing <MARKET> with the exact open market name): "আমি <MARKET> মার্কেট বিশ্লেষণ করছি।" Do NOT say anything else and do NOT call publish_chart_analysis in Turn 1.',
+      '2) Turn 2 (Direction Decision): Inspect the latest visible chart frame and IMMEDIATELY call the `publish_chart_analysis` tool.',
+      '3) Spoken Conclusion right after tool confirmation: Speak ONLY ONE short Bengali sentence with NO extra words, NO percentages, and NO greetings:',
+      '- If direction is CALL: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"',
+      '- If direction is PUT: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
     ].join('\n');
 
     var setupPayload = {
@@ -5731,7 +5746,7 @@ javascript:(function(){
           turns: [{
             role: 'user',
             parts: [{
-              text: 'এখন Turn 2 (' + marketStr + ', টাইমফ্রেম: ' + timeframeStr + '।' + pNote + '): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, আগের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স, প্রাইস অ্যাকশন ও মোমেন্টাম পর্যবেক্ষণ করো। প্রথমে publish_chart_analysis টুল কল করো, এবং তারপর বাংলায় বলো: "বিশ্লেষণ সম্পন্ন হয়েছে।" ও খুব সংক্ষেপে পরবর্তী ক্যান্ডেলে মার্কেট কত শতাংশ উপরে বা নিচে যাওয়ার সম্ভাবনা রয়েছে তা বলো।'
+              text: 'এখন Turn 2 (' + marketStr + ', টাইমফ্রেম: ' + timeframeStr + '।' + pNote + '): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স ও প্রাইস অ্যাকশন দেখে এখনই publish_chart_analysis টুল কল করো। কোনো অতিরিক্ত কথা, শতাংশ বা নমস্কার বলবে না—টুল কলের পর শুধুমাত্র বলো: CALL হলে "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" অথবা PUT হলে "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
             }]
           }],
           turnComplete: true
@@ -5755,13 +5770,12 @@ javascript:(function(){
             }
           }
         });
-        var priceText = priceStr ? (' বর্তমান প্রাইস: ' + priceStr + '।') : '';
         wsSendJson({
           clientContent: {
             turns: [{
               role: 'user',
               parts: [{
-                text: 'বর্তমানে খোলা মার্কেট: ' + marketStr + '। টাইমফ্রেম: ' + timeframeStr + '।' + priceText + ' এখন Turn 1: এই ওপেন থাকা মার্কেটের নাম স্পষ্টভাবে উল্লেখ করে সংক্ষেপে স্বাভাবিক বাংলায় বলো যে লাইভ চার্ট বিশ্লেষণ শুরু হচ্ছে।'
+                text: 'বর্তমান খোলা মার্কেট: ' + marketStr + '। কোনো নমস্কার, হ্যালো বা অতিরিক্ত কথা বলবে না। এখন শুধুমাত্র এই একটি লাইন বলো: "আমি ' + marketStr + ' মার্কেট বিশ্লেষণ করছি।"'
               }]
             }],
             turnComplete: true
@@ -5810,7 +5824,9 @@ javascript:(function(){
                 ok: true,
                 direction: result.direction,
                 probability: result.probability,
-                instruction: 'Now say "বিশ্লেষণ সম্পন্ন হয়েছে।" and in one short Bengali sentence state the exact probability percentage for upward (if CALL) or downward (if PUT) movement on the next candle.'
+                instruction: result.direction === 'CALL'
+                  ? 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"'
+                  : 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
               }
             });
           }
@@ -5854,13 +5870,14 @@ javascript:(function(){
                   turns: [{
                     role: 'user',
                     parts: [{
-                      text: 'Call the `publish_chart_analysis` tool right now with direction ("CALL" or "PUT"), probability, trend, pattern, support, and resistance based on the chart image, then briefly state "বিশ্লেষণ সম্পন্ন হয়েছে।" and the percentage.'
+                      text: 'Call the `publish_chart_analysis` tool right now based on the chart image, then speak ONLY "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" (if CALL) or "নিশ্চিন্তে সেল ট্রেড করতে পারেন।" (if PUT) with no extra words.'
                     }]
                   }],
                   turnComplete: true
                 }
               });
             } else if (analysisPublished && postToolAudioSeen) {
+              turn2SpeechComplete = true;
               if (handlers.onComplete) handlers.onComplete();
             }
           }
@@ -5945,7 +5962,10 @@ javascript:(function(){
           if (!setupReady && !closed) {
             failAndRotate('WebSocket error on Key #' + (keyIdx + 1));
           } else if (!closed && !analysisPublished) {
+            turn2SpeechComplete = true;
             handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
+          } else if (analysisPublished) {
+            turn2SpeechComplete = true;
           }
         };
         ws.onclose = function(ev) {
@@ -5953,7 +5973,10 @@ javascript:(function(){
             var reason = (ev && ev.reason) ? ev.reason : ('Close code ' + ((ev && ev.code) || 1006));
             failAndRotate(reason);
           } else if (!closed && !analysisPublished) {
+            turn2SpeechComplete = true;
             handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
+          } else if (analysisPublished) {
+            turn2SpeechComplete = true;
           }
         };
       } catch(err) {
@@ -5986,9 +6009,20 @@ javascript:(function(){
         });
       },
       waitForAudioDrain: function(maxWaitMs, cb) {
-        audioPlayer.waitForDrain(maxWaitMs, cb);
+        var startedAt = Date.now();
+        var limit = maxWaitMs || 12000;
+        var generationDeadline = startedAt + Math.max(4500, limit - 2500);
+        (function pollSpeechDone() {
+          if (closed) { cb(); return; }
+          if (turn2SpeechComplete || Date.now() >= generationDeadline) {
+            var rem = Math.max(2000, limit - (Date.now() - startedAt));
+            audioPlayer.waitForDrain(rem, cb);
+            return;
+          }
+          setTimeout(pollSpeechDone, 80);
+        })();
       },
-      close: function() {
+      close: function(graceful) {
         if (closed) return;
         closed = true;
         pendingAnalyze = null;
@@ -5998,7 +6032,7 @@ javascript:(function(){
           try { ws.close(); } catch(e){}
           ws = null;
         }
-        audioPlayer.stop();
+        audioPlayer.stop(Boolean(graceful));
       }
     };
   }
@@ -6180,7 +6214,7 @@ javascript:(function(){
           if (liveCaptureInterval) { clearInterval(liveCaptureInterval); liveCaptureInterval = null; }
           if (pInterval) { clearInterval(pInterval); pInterval = null; }
           if (geminiSession) {
-            geminiSession.close();
+            geminiSession.close(!skipAutoPilot);
             geminiSession = null;
           }
           wfModal.style.animation = 'ishakModalDismiss 0.35s forwards';
@@ -6379,7 +6413,7 @@ javascript:(function(){
             maybeCloseAfterSlide4();
           }, 2800));
           if (geminiSession) {
-            geminiSession.waitForAudioDrain(7500, function() {
+            geminiSession.waitForAudioDrain(12000, function() {
               audioDone = true;
               maybeCloseAfterSlide4();
             });
@@ -6677,12 +6711,12 @@ javascript:(function(){
           revealSlide4IfReady();
         }, 8400));
 
-        // Hard safety timeout (20s) — never invent fake results
+        // Hard safety timeout (24s) — never invent fake results
         wfTimers.push(setTimeout(function() {
           if (aborted || slide4Opened) return;
           closeWorkflowModal(true);
           showModalToast(null, 'Gemini AI চার্ট বিশ্লেষণের উত্তর পাওয়া যায়নি (সময় শেষ)। অনুগ্রহ করে আবার চেষ্টা করুন।', true);
-        }, 20000));
+        }, 24000));
       });
     } catch(err) {
       console.error('[TradePilot] triggerScanAndTrade error:', err);

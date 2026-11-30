@@ -759,14 +759,14 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
     let transientFrameData: string | null = initialCapture.base64;
     let transientFrameMime = initialCapture.mimeType || 'image/jpeg';
 
-    const cleanupSession = (resetUi = true) => {
+    const cleanupSession = (resetUi = true, forceStopAudio = false) => {
       if (aborted) return;
       aborted = true;
       timers.forEach((id) => clearTimeout(id));
       timers.length = 0;
       transientFrameData = null;
       if (liveSession) {
-        liveSession.close();
+        liveSession.close(!forceStopAudio);
         liveSession = null;
       }
       activeScanCleanupRef.current = null;
@@ -778,7 +778,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
       }
     };
 
-    activeScanCleanupRef.current = () => cleanupSession(true);
+    activeScanCleanupRef.current = () => cleanupSession(true, true);
 
     const revealSlide4IfReady = () => {
       if (aborted || slide4Opened || !minSlide3Reached || !geminiResult) return;
@@ -812,11 +812,11 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         const tMin = setTimeout(r, 2800);
         timers.push(tMin);
       });
-      const waitVoice = liveSession ? liveSession.waitForAudioDrain(7500) : Promise.resolve();
+      const waitVoice = liveSession ? liveSession.waitForAudioDrain(12000) : Promise.resolve();
 
       Promise.all([waitMinDisplay, waitVoice]).then(() => {
         if (aborted) return;
-        cleanupSession(true);
+        cleanupSession(true, false);
 
         if (autoPilotRef.current) {
           setBadgeText('AUTO 🤖');
@@ -848,7 +848,7 @@ export const FloatingIshakWidget: React.FC<FloatingIshakWidgetProps> = ({
         },
         onError: (errMsg) => {
           if (aborted) return;
-          cleanupSession(true);
+          cleanupSession(true, true);
           showToast(errMsg || 'Gemini Live বিশ্লেষণ সম্পন্ন করা যায়নি।', true);
         },
       }
