@@ -315,6 +315,67 @@ export interface ActiveGeminiLiveSession {
   close: () => void;
 }
 
+const DIRECT_GEMINI_B64_KEYS = [
+  'QVEuQWI4Uk42TGNGTGw5d1V5MU9NMjF0N0pGbm1YYkFRUUxQNURHNEpzd3M4MGxWbHhGNHc=',
+  'QVEuQWI4Uk42Slp0QWF4THY3SkFMcEhlQmJGYUg0emp5dWg0QWR4UUtwelNHb1U2WnRxb1E=',
+];
+let directKeyRotation = 0;
+
+function getDirectGeminiKeys(): string[] {
+  const out: string[] = [];
+  for (const b64 of DIRECT_GEMINI_B64_KEYS) {
+    try {
+      const dec = atob(b64).trim();
+      if (dec && !out.includes(dec)) out.push(dec);
+    } catch {}
+  }
+  return out;
+}
+
+function cleanClientChartFrame(base64Raw: string, mimeRaw?: string): { data: string; mimeType: string } | null {
+  if (!base64Raw || typeof base64Raw !== 'string') return null;
+  let clean = base64Raw.trim();
+  let mime = (mimeRaw || 'image/jpeg').trim().toLowerCase();
+  const match = clean.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+  if (match) {
+    mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+    clean = match[2].trim();
+  }
+  if (mime === 'image/jpg') mime = 'image/jpeg';
+  if (mime !== 'image/jpeg' && mime !== 'image/png' && mime !== 'image/webp') return null;
+  if (clean.length < 200 || clean.length > 4_500_000) return null;
+  return { data: clean, mimeType: mime };
+}
+
+function sanitizeClientField(val: unknown, fallback: string, maxLen = 48): string {
+  if (typeof val !== 'string') return fallback;
+  const cleaned = val.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, maxLen);
+  return cleaned || fallback;
+}
+
+function formatClientFallbackLevel(priceStr: string, dir: 1 | -1): string {
+  const p = parseFloat(priceStr);
+  if (!Number.isFinite(p) || p <= 0) return '—';
+  const step = p > 100 ? 0.85 : p > 10 ? 0.085 : 0.00085;
+  const dec = p > 100 ? 2 : p > 10 ? 3 : 5;
+  return (p + dir * step).toFixed(dec);
+}
+
+async function decodeBrowserWsPayload(raw: unknown): Promise<any | null> {
+  try {
+    if (typeof raw === 'string') return JSON.parse(raw);
+    if (typeof Blob !== 'undefined' && raw instanceof Blob) {
+      const txt = await raw.text();
+      return JSON.parse(txt);
+    }
+    if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
+      const txt = new TextDecoder('utf-8').decode(raw as ArrayBuffer | ArrayBufferView);
+      return JSON.parse(txt);
+    }
+  } catch {}
+  return null;
+}
+
 export function startGeminiLiveChartSession(
   params: {
     market: string;
@@ -328,14 +389,33 @@ export function startGeminiLiveChartSession(
   let closed = false;
   let audioPlayer: GeminiLiveAudioPlayer | null = createGeminiLiveAudioPlayer();
   let ws: WebSocket | null = null;
+  let directWs: WebSocket | null = null;
+  let directConnectTimer: ReturnType<typeof setTimeout> | null = null;
   let sseController: AbortController | null = null;
   let sseSessionId = '';
   let opened = false;
   let usingSseFallback = false;
+  let usingDirectFallback = false;
+
+  // Direct Live session state
+  let directSetupReady = false;
+  let directTurn = 1;
+  let directTurn1Completed = false;
+  let directAnalysisPublished = false;
+  let directPostToolAudioSeen = false;
+  let directNudgeSent = false;
+  let directPendingAnalyze: { data: string; mimeType: string; currentPrice?: string } | null = null;
 
   const baseHttpUrl =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
   const wsUrl = baseHttpUrl.replace(/^http/i, 'ws') + '/api/gemini-live-ws';
+
+  const marketStr = sanitizeClientField(params.market, 'Detected Market', 64);
+  const timeframeStr = sanitizeClientField(params.timeframe, '5S', 16);
+  const priceStr =
+    params.currentPrice !== undefined && params.currentPrice !== null
+      ? sanitizeClientField(String(params.currentPrice), '', 24)
+      : '';
 
   const handleEvent = (ev: any) => {
     if (closed || !ev) return;
@@ -355,6 +435,356 @@ export function startGeminiLiveChartSession(
     }
   };
 
+  const directSendJson = (obj: unknown) => {
+    if (closed || !directWs || directWs.readyState !== WebSocket.OPEN) return false;
+    try {
+      directWs.send(JSON.stringify(obj));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const dispatchDirectTurn2 = (frame: { data: string; mimeType: string; currentPrice?: string }) => {
+    if (closed || !directSetupReady || directTurn >= 2) return;
+    directTurn = 2;
+    directPendingAnalyze = null;
+    directSendJson({
+      realtimeInput: {
+        video: {
+          data: frame.data,
+          mimeType: frame.mimeType,
+        },
+      },
+    });
+    const pNote = frame.currentPrice ? ` বর্তমান প্রাইস: ${frame.currentPrice}।` : '';
+    directSendJson({
+      clientContent: {
+        turns: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `এখন Turn 2 (${marketStr}, টাইমফ্রেম: ${timeframeStr}।${pNote}): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, আগের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স, প্রাইস অ্যাকশন ও মোমেন্টাম পর্যবেক্ষণ করো। প্রথমে publish_chart_analysis টুল কল করো, এবং তারপর বাংলায় বলো: "বিশ্লেষণ সম্পন্ন হয়েছে।" ও খুব সংক্ষেপে পরবর্তী ক্যান্ডেলে মার্কেট কত শতাংশ উপরে বা নিচে যাওয়ার সম্ভাবনা রয়েছে তা বলো।`,
+              },
+            ],
+          },
+        ],
+        turnComplete: true,
+      },
+    });
+  };
+
+  const startDirectGeminiWsFallback = () => {
+    if (closed || usingDirectFallback) return;
+    usingDirectFallback = true;
+
+    const initialFrame = cleanClientChartFrame(params.chartImageBase64, params.chartMimeType);
+    if (!initialFrame) {
+      handlers.onError('বাস্তব চার্ট স্ক্রিনশট পাওয়া যায়নি। অনুগ্রহ করে চার্ট দৃশ্যমান রেখে আবার চেষ্টা করুন।');
+      return;
+    }
+
+    const keys = getDirectGeminiKeys();
+    if (keys.length === 0) {
+      handlers.onError('Gemini API Key কনফিগার করা নেই।');
+      return;
+    }
+
+    const startOffset = directKeyRotation % keys.length;
+    directKeyRotation = (directKeyRotation + 1) % keys.length;
+    let lastErr = '';
+
+    const systemInstruction = [
+      'You are TradePilot, an educational live trading chart assistant speaking naturally in clear, polite Bengali.',
+      'Strictly observe ONLY what is actually visible in the provided chart image(s) — visible candles, previous candles, wicks, body size, trend, support, resistance, price action, and momentum — along with the detected open market name and timeframe.',
+      'Never invent hidden data and never present an estimate or speculation as certainty.',
+      'Session flow:',
+      '1) Turn 1 (Opening): Greet concisely in natural Bengali as TradePilot, clearly naming the exact currently open market provided by the user, and say that you are starting to analyze its live chart. Keep Turn 1 brief (1 to 2 short sentences, ~2.5 seconds). Do NOT call publish_chart_analysis in Turn 1.',
+      '2) Turn 2 (Final Result): When prompted to complete the analysis with the latest chart frame, inspect the candles, wicks, body, trend, support, resistance, price action, and momentum, then IMMEDIATELY call the `publish_chart_analysis` tool.',
+      '3) Spoken Conclusion after tool confirmation: Start clearly with "বিশ্লেষণ সম্পন্ন হয়েছে।" and then in ONE short sentence (no long explanation), state whether the next candle has higher upward (উপরে যাওয়ার) or downward (নিচে যাওয়ার) probability and the exact probability percentage matching `publish_chart_analysis`.',
+    ].join('\n');
+
+    const setupPayload = {
+      setup: {
+        model: 'models/gemini-3.8-live',
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: 'Kore',
+              },
+            },
+          },
+        },
+        outputAudioTranscription: {},
+        systemInstruction: {
+          parts: [{ text: systemInstruction }],
+        },
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: 'publish_chart_analysis',
+                description:
+                  'Publish the final observed chart direction and next-candle probability so the screen display matches the spoken Bengali conclusion 100%.',
+                parameters: {
+                  type: 'OBJECT',
+                  properties: {
+                    direction: {
+                      type: 'STRING',
+                      description:
+                        'CALL if upward probability is higher for the next candle; PUT if downward probability is higher.',
+                      enum: ['CALL', 'PUT'],
+                    },
+                    probability: {
+                      type: 'INTEGER',
+                      description:
+                        'Next-candle probability percentage from 52 to 94 based strictly on visible chart evidence.',
+                    },
+                    trend: {
+                      type: 'STRING',
+                      description:
+                        'Short trend label for the chart UI card, e.g. Uptrend, Downtrend, or Consolidation.',
+                    },
+                    pattern: {
+                      type: 'STRING',
+                      description:
+                        'Short candlestick/price-action observation for the UI card, e.g. Bullish Momentum or Upper Wick Rejection.',
+                    },
+                    support: {
+                      type: 'STRING',
+                      description: 'Nearest visible support level formatted cleanly as a numeric string.',
+                    },
+                    resistance: {
+                      type: 'STRING',
+                      description: 'Nearest visible resistance level formatted cleanly as a numeric string.',
+                    },
+                  },
+                  required: ['direction', 'probability', 'trend', 'pattern', 'support', 'resistance'],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const tryAttempt = (attempt: number) => {
+      if (closed) return;
+      if (attempt >= keys.length) {
+        handlers.onError(`Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি${lastErr ? ` (${lastErr})` : '।'}`);
+        return;
+      }
+
+      const keyIdx = (startOffset + attempt) % keys.length;
+      const apiKey = keys[keyIdx];
+      let settled = false;
+
+      const failAndRotate = (reason: string) => {
+        if (settled || closed) return;
+        settled = true;
+        if (directConnectTimer) {
+          clearTimeout(directConnectTimer);
+          directConnectTimer = null;
+        }
+        lastErr = reason;
+        if (directWs) {
+          directWs.onopen = directWs.onmessage = directWs.onerror = directWs.onclose = null;
+          try {
+            directWs.close();
+          } catch {}
+          directWs = null;
+        }
+        tryAttempt(attempt + 1);
+      };
+
+      directConnectTimer = setTimeout(() => {
+        if (!directSetupReady && !closed) failAndRotate('Handshake timeout');
+      }, 12000);
+
+      try {
+        const directUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+        directWs = new WebSocket(directUrl);
+
+        directWs.onopen = () => {
+          if (closed) {
+            try {
+              directWs?.close();
+            } catch {}
+            return;
+          }
+          directSendJson(setupPayload);
+        };
+
+        directWs.onmessage = async (evt) => {
+          if (closed) return;
+          const msg = await decodeBrowserWsPayload(evt.data);
+          if (!msg || closed) return;
+
+          if (msg.setupComplete && !directSetupReady) {
+            directSetupReady = true;
+            opened = true;
+            if (directConnectTimer) {
+              clearTimeout(directConnectTimer);
+              directConnectTimer = null;
+            }
+            handlers.onReady?.();
+
+            directSendJson({
+              realtimeInput: {
+                video: {
+                  data: initialFrame.data,
+                  mimeType: initialFrame.mimeType,
+                },
+              },
+            });
+            const priceText = priceStr ? ` বর্তমান প্রাইস: ${priceStr}।` : '';
+            directSendJson({
+              clientContent: {
+                turns: [
+                  {
+                    role: 'user',
+                    parts: [
+                      {
+                        text: `বর্তমানে খোলা মার্কেট: ${marketStr}। টাইমফ্রেম: ${timeframeStr}।${priceText} এখন Turn 1: এই ওপেন থাকা মার্কেটের নাম স্পষ্টভাবে উল্লেখ করে সংক্ষেপে স্বাভাবিক বাংলায় বলো যে লাইভ চার্ট বিশ্লেষণ শুরু হচ্ছে।`,
+                      },
+                    ],
+                  },
+                ],
+                turnComplete: true,
+              },
+            });
+
+            if (directPendingAnalyze && directTurn1Completed) {
+              const p = directPendingAnalyze;
+              directPendingAnalyze = null;
+              dispatchDirectTurn2(p);
+            }
+            return;
+          }
+
+          const calls = msg?.toolCall?.functionCalls;
+          if (Array.isArray(calls) && calls.length > 0) {
+            const responses: any[] = [];
+            for (const call of calls) {
+              if (call?.name === 'publish_chart_analysis') {
+                const args = call.args || {};
+                const rawDir = String(args.direction || 'CALL').trim().toUpperCase();
+                const direction: 'CALL' | 'PUT' = rawDir === 'PUT' ? 'PUT' : 'CALL';
+                const rawProb = Number(args.probability);
+                const probability = Number.isFinite(rawProb)
+                  ? Math.min(94, Math.max(52, Math.round(rawProb)))
+                  : 76;
+
+                const result: GeminiChartAnalysis = {
+                  direction,
+                  isCall: direction === 'CALL',
+                  probability,
+                  trend: sanitizeClientField(args.trend, direction === 'CALL' ? 'Uptrend' : 'Downtrend', 40),
+                  pattern: sanitizeClientField(
+                    args.pattern,
+                    direction === 'CALL' ? 'Bullish Momentum' : 'Bearish Momentum',
+                    48
+                  ),
+                  support: sanitizeClientField(args.support, formatClientFallbackLevel(priceStr, -1), 24),
+                  resistance: sanitizeClientField(args.resistance, formatClientFallbackLevel(priceStr, 1), 24),
+                };
+
+                directAnalysisPublished = true;
+                handlers.onAnalysis(result);
+
+                responses.push({
+                  id: call.id,
+                  name: call.name,
+                  response: {
+                    ok: true,
+                    direction: result.direction,
+                    probability: result.probability,
+                    instruction:
+                      'Now say "বিশ্লেষণ সম্পন্ন হয়েছে।" and in one short Bengali sentence state the exact probability percentage for upward (if CALL) or downward (if PUT) movement on the next candle.',
+                  },
+                });
+              }
+            }
+            if (responses.length > 0) {
+              directPostToolAudioSeen = false;
+              directSendJson({ toolResponse: { functionResponses: responses } });
+            }
+          }
+
+          const sc = msg?.serverContent;
+          if (sc) {
+            const parts = sc?.modelTurn?.parts;
+            if (Array.isArray(parts)) {
+              for (const part of parts) {
+                if (part?.inlineData?.data) {
+                  if (directAnalysisPublished) directPostToolAudioSeen = true;
+                  audioPlayer?.enqueuePcmBase64(part.inlineData.data);
+                }
+              }
+            }
+            if (sc?.outputTranscription?.text && directAnalysisPublished) {
+              directPostToolAudioSeen = true;
+            }
+            if (sc?.turnComplete) {
+              if (directTurn === 1) {
+                directTurn1Completed = true;
+                if (directPendingAnalyze) {
+                  const p = directPendingAnalyze;
+                  directPendingAnalyze = null;
+                  dispatchDirectTurn2(p);
+                }
+              } else if (directTurn >= 2) {
+                if (!directAnalysisPublished && !directNudgeSent) {
+                  directNudgeSent = true;
+                  directSendJson({
+                    clientContent: {
+                      turns: [
+                        {
+                          role: 'user',
+                          parts: [
+                            {
+                              text: 'Call the `publish_chart_analysis` tool right now with direction ("CALL" or "PUT"), probability, trend, pattern, support, and resistance based on the chart image, then briefly state "বিশ্লেষণ সম্পন্ন হয়েছে।" and the percentage.',
+                            },
+                          ],
+                        },
+                      ],
+                      turnComplete: true,
+                    },
+                  });
+                } else if (directAnalysisPublished && directPostToolAudioSeen) {
+                  handlers.onComplete?.();
+                }
+              }
+            }
+          }
+        };
+
+        directWs.onerror = () => {
+          if (!directSetupReady && !closed) {
+            failAndRotate(`WebSocket error on Key #${keyIdx + 1}`);
+          } else if (!closed && !directAnalysisPublished) {
+            handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
+          }
+        };
+
+        directWs.onclose = (ev) => {
+          if (!directSetupReady && !closed) {
+            failAndRotate(ev?.reason || `Close code ${ev?.code || 1006}`);
+          } else if (!closed && !directAnalysisPublished) {
+            handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
+          }
+        };
+      } catch (err: any) {
+        failAndRotate(err?.message || 'WebSocket exception');
+      }
+    };
+
+    tryAttempt(0);
+  };
+
   const startSseFallback = async () => {
     if (closed || usingSseFallback) return;
     usingSseFallback = true;
@@ -368,7 +798,8 @@ export function startGeminiLiveChartSession(
         signal: sseController.signal,
       });
       if (!resp.ok || !resp.body) {
-        handlers.onError('Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি।');
+        usingSseFallback = false;
+        startDirectGeminiWsFallback();
         return;
       }
 
@@ -397,7 +828,12 @@ export function startGeminiLiveChartSession(
       }
     } catch (err: any) {
       if (!closed && err?.name !== 'AbortError') {
-        handlers.onError(err?.message || 'Gemini Live নেটওয়ার্ক সংযোগ বিচ্ছিন্ন হয়েছে।');
+        if (!opened) {
+          usingSseFallback = false;
+          startDirectGeminiWsFallback();
+        } else {
+          handlers.onError(err?.message || 'Gemini Live নেটওয়ার্ক সংযোগ বিচ্ছিন্ন হয়েছে।');
+        }
       }
     }
   };
@@ -434,7 +870,7 @@ export function startGeminiLiveChartSession(
       }
     };
     ws.onclose = () => {
-      if (!opened && !closed && !usingSseFallback) {
+      if (!opened && !closed && !usingSseFallback && !usingDirectFallback) {
         startSseFallback();
       }
     };
@@ -445,6 +881,20 @@ export function startGeminiLiveChartSession(
   return {
     sendAnalyzeFrame: (base64, mimeType, currentPrice) => {
       if (closed) return;
+      if (usingDirectFallback) {
+        const clean = cleanClientChartFrame(base64, mimeType);
+        if (!clean) return;
+        const pStr =
+          currentPrice !== undefined && currentPrice !== null
+            ? sanitizeClientField(String(currentPrice), priceStr, 24)
+            : priceStr;
+        if (!directSetupReady || !directTurn1Completed) {
+          directPendingAnalyze = { data: clean.data, mimeType: clean.mimeType, currentPrice: pStr };
+          return;
+        }
+        dispatchDirectTurn2({ data: clean.data, mimeType: clean.mimeType, currentPrice: pStr });
+        return;
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(
           JSON.stringify({
@@ -474,6 +924,18 @@ export function startGeminiLiveChartSession(
     close: () => {
       if (closed) return;
       closed = true;
+      directPendingAnalyze = null;
+      if (directConnectTimer) {
+        clearTimeout(directConnectTimer);
+        directConnectTimer = null;
+      }
+      if (directWs) {
+        directWs.onopen = directWs.onmessage = directWs.onerror = directWs.onclose = null;
+        try {
+          directWs.close();
+        } catch {}
+        directWs = null;
+      }
       if (ws) {
         try {
           if (ws.readyState === WebSocket.OPEN) {

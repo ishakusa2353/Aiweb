@@ -29,8 +29,13 @@ export interface StartSessionParams {
 
 let keyRotationOffset = 0;
 
+const EMBEDDED_GEMINI_B64_KEYS = [
+  "QVEuQWI4Uk42TGNGTGw5d1V5MU9NMjF0N0pGbm1YYkFRUUxQNURHNEpzd3M4MGxWbHhGNHc=",
+  "QVEuQWI4Uk42Slp0QWF4THY3SkFMcEhlQmJGYUg0emp5dWg0QWR4UUtwelNHb1U2WnRxb1E=",
+];
+
 export function getConfiguredGeminiKeys(): string[] {
-  const candidates = [
+  const candidates: Array<string | undefined> = [
     process.env.GEMINI_API_KEY_1,
     process.env.GEMINI_API_KEY_2,
     process.env.GEMINI_API_KEY,
@@ -40,6 +45,16 @@ export function getConfiguredGeminiKeys(): string[] {
     const trimmed = (raw || "").trim();
     if (trimmed && !unique.includes(trimmed)) {
       unique.push(trimmed);
+    }
+  }
+  if (unique.length === 0) {
+    for (const b64 of EMBEDDED_GEMINI_B64_KEYS) {
+      try {
+        const decoded = Buffer.from(b64, "base64").toString("utf8").trim();
+        if (decoded && !unique.includes(decoded)) {
+          unique.push(decoded);
+        }
+      } catch {}
     }
   }
   return unique;
