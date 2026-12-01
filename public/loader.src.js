@@ -117,6 +117,8 @@ javascript:(function(){
   window.__ISHAK_ACTIVE_SOCKETS__ = window.__ISHAK_ACTIVE_SOCKETS__ || new Set();
   window.__ISHAK_ASSET_PRICES__ = window.__ISHAK_ASSET_PRICES__ || {};
   window.__ISHAK_BACKGROUND_CANDLES__ = window.__ISHAK_BACKGROUND_CANDLES__ || [];
+  window.__ISHAK_REAL_CANDLES__ = window.__ISHAK_REAL_CANDLES__ || [];
+  window.__ISHAK_REAL_TICKS__ = window.__ISHAK_REAL_TICKS__ || [];
   window.__ISHAK_LAST_DETECTED_ASSET__ = window.__ISHAK_LAST_DETECTED_ASSET__ || null;
   window.__ISHAK_LOCKED_ASSET__ = window.__ISHAK_LOCKED_ASSET__ || null;
   window.__ISHAK_CURRENT_ASSET__ = window.__ISHAK_CURRENT_ASSET__ || null;
@@ -125,6 +127,37 @@ javascript:(function(){
   window.__ISHAK_LAST_PRICE_TIME__ = window.__ISHAK_LAST_PRICE_TIME__ || 0;
   window.__ISHAK_SERVER_OFFSET_MS__ = window.__ISHAK_SERVER_OFFSET_MS__ || 0;
   window.__ISHAK_LATENCY_MS__ = window.__ISHAK_LATENCY_MS__ || 45;
+
+  function recordRealBrokerTick(price, ts) {
+    if (!price || !isFinite(price) || price <= 0) return;
+    var t = ts || Date.now();
+    window.__ISHAK_REAL_TICKS__.push({ price: price, time: t });
+    if (window.__ISHAK_REAL_TICKS__.length > 300) window.__ISHAK_REAL_TICKS__.shift();
+    var rc = window.__ISHAK_REAL_CANDLES__;
+    if (rc.length > 0 && (t - rc[rc.length - 1].time < 5000)) {
+      var lastR = rc[rc.length - 1];
+      lastR.close = price;
+      if (price > lastR.high) lastR.high = price;
+      if (price < lastR.low) lastR.low = price;
+    } else {
+      rc.push({ time: t, open: price, high: price, low: price, close: price });
+      if (rc.length > 80) rc.shift();
+    }
+  }
+
+  function recordRealBrokerCandle(o, h, l, c, ts) {
+    if (!isFinite(o) || !isFinite(h) || !isFinite(l) || !isFinite(c) || c <= 0) return;
+    window.__ISHAK_REAL_CANDLES__.push({
+      time: ts || Date.now(),
+      open: o,
+      high: h,
+      low: l,
+      close: c
+    });
+    if (window.__ISHAK_REAL_CANDLES__.length > 80) window.__ISHAK_REAL_CANDLES__.shift();
+    window.__ISHAK_REAL_TICKS__.push({ price: c, time: ts || Date.now() });
+    if (window.__ISHAK_REAL_TICKS__.length > 300) window.__ISHAK_REAL_TICKS__.shift();
+  }
 
   function normalizeBrokerAsset(raw) {
     if (!raw || typeof raw !== "string") return null;
@@ -254,6 +287,7 @@ javascript:(function(){
                     if (window.__ISHAK_CURRENT_ASSET__ === rAsset) {
                       window.__ISHAK_LAST_WS_PRICE__ = rPrice;
                       window.__ISHAK_LAST_PRICE_TIME__ = nowTs;
+                      recordRealBrokerTick(rPrice, nowTs);
                       window.__ISHAK_LIVE_TICKS__.push({ price: rPrice, time: nowTs });
                       if (window.__ISHAK_LIVE_TICKS__.length > 500) window.__ISHAK_LIVE_TICKS__.shift();
                       // Update running background candle
@@ -299,6 +333,7 @@ javascript:(function(){
             window.__ISHAK_LAST_WS_PRICE__ = cClose;
             window.__ISHAK_LAST_PRICE_TIME__ = nowTs;
             window.__ISHAK_ASSET_PRICES__[cAsset] = cClose;
+            recordRealBrokerCandle(cOpen, cHigh, cLow, cClose, nowTs);
             window.__ISHAK_LIVE_TICKS__.push({ price: cClose, time: nowTs });
             if (window.__ISHAK_LIVE_TICKS__.length > 500) window.__ISHAK_LIVE_TICKS__.shift();
             window.__ISHAK_BACKGROUND_CANDLES__.push({
@@ -324,6 +359,7 @@ javascript:(function(){
             window.__ISHAK_LAST_WS_PRICE__ = tPrice;
             window.__ISHAK_LAST_PRICE_TIME__ = nowTs;
             window.__ISHAK_ASSET_PRICES__[tAsset] = tPrice;
+            recordRealBrokerTick(tPrice, nowTs);
             window.__ISHAK_LIVE_TICKS__.push({ price: tPrice, time: nowTs });
             if (window.__ISHAK_LIVE_TICKS__.length > 500) window.__ISHAK_LIVE_TICKS__.shift();
             if (window.__ISHAK_BACKGROUND_CANDLES__.length > 0) {
@@ -356,6 +392,7 @@ javascript:(function(){
             window.__ISHAK_LAST_WS_PRICE__ = jPrice;
             window.__ISHAK_LAST_PRICE_TIME__ = nowTs;
             window.__ISHAK_ASSET_PRICES__[jAsset] = jPrice;
+            recordRealBrokerTick(jPrice, nowTs);
             window.__ISHAK_LIVE_TICKS__.push({ price: jPrice, time: nowTs });
             if (window.__ISHAK_LIVE_TICKS__.length > 500) window.__ISHAK_LIVE_TICKS__.shift();
           }
@@ -589,6 +626,7 @@ javascript:(function(){
           if (!isNaN(ap) && ap > 0.00001 && ap < 1000000) {
             window.__ISHAK_LAST_WS_PRICE__ = ap;
             window.__ISHAK_LAST_PRICE_TIME__ = Date.now();
+            recordRealBrokerTick(ap, Date.now());
             window.__ISHAK_LIVE_TICKS__.push({ price: ap, time: Date.now() });
             if (window.__ISHAK_LIVE_TICKS__.length > 500) window.__ISHAK_LIVE_TICKS__.shift();
             // Maintain background running candle
@@ -5434,100 +5472,352 @@ javascript:(function(){
     return false;
   }
 
-  function captureLiveQuotexChartFrame(allowDisplayPrompt, callback) {
+  function isMobileBrowserEnv() {
     try {
-      var layers = findQuotexMainChartCanvases();
-      if (layers && layers.length > 0) {
-        var out = document.createElement('canvas');
-        out.width = 640;
-        out.height = 360;
-        var ctx = out.getContext('2d');
-        if (ctx) {
+      var ua = (navigator && navigator.userAgent) ? navigator.userAgent : '';
+      if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua)) return true;
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') return true;
+    } catch(e) {}
+    return false;
+  }
+
+  function extractLiveReactChartCandles() {
+    var found = [];
+    try {
+      var containers = document.querySelectorAll('.section-deal__chart, .chart-container, [class*="trading-chart"], [class*="chart-"], #chart, main');
+      var visited = typeof Set !== 'undefined' ? new Set() : null;
+      for (var ci = 0; ci < containers.length && found.length === 0; ci++) {
+        var el = containers[ci];
+        for (var k in el) {
+          if (k.indexOf('__reactFiber') === 0 || k.indexOf('__reactInternalInstance') === 0 || k.indexOf('__reactProps') === 0) {
+            var node = el[k];
+            var depth = 0;
+            while (node && depth < 25 && found.length === 0) {
+              depth++;
+              var buckets = [node.memoizedProps, node.memoizedState, node.stateNode, node];
+              for (var bi = 0; bi < buckets.length && found.length === 0; bi++) {
+                var obj = buckets[bi];
+                if (!obj || typeof obj !== 'object') continue;
+                if (visited) {
+                  if (visited.has(obj)) continue;
+                  visited.add(obj);
+                }
+                for (var prop in obj) {
+                  if (!Object.prototype.hasOwnProperty.call(obj, prop)) continue;
+                  var val = obj[prop];
+                  if (Array.isArray(val) && val.length >= 5 && val.length <= 2000) {
+                    var sample = val[val.length - 1];
+                    if (sample && typeof sample === 'object' && !Array.isArray(sample)) {
+                      var o = Number(sample.open !== undefined ? sample.open : sample.o);
+                      var c = Number(sample.close !== undefined ? sample.close : sample.c);
+                      var h = Number(sample.high !== undefined ? sample.high : sample.h);
+                      var l = Number(sample.low !== undefined ? sample.low : sample.l);
+                      if (isFinite(o) && isFinite(c) && isFinite(h) && isFinite(l) && c > 0) {
+                        var slice = val.slice(-30);
+                        for (var si = 0; si < slice.length; si++) {
+                          var it = slice[si];
+                          var io = Number(it.open !== undefined ? it.open : it.o);
+                          var ic = Number(it.close !== undefined ? it.close : it.c);
+                          var ih = Number(it.high !== undefined ? it.high : it.h);
+                          var il = Number(it.low !== undefined ? it.low : it.l);
+                          if (isFinite(io) && isFinite(ic) && isFinite(ih) && isFinite(il) && ic > 0) {
+                            found.push({ open: io, high: ih, low: il, close: ic });
+                          }
+                        }
+                        break;
+                      }
+                    } else if (Array.isArray(sample) && sample.length >= 5) {
+                      var ao = Number(sample[1]), ah = Number(sample[2]), al = Number(sample[3]), ac = Number(sample[4]);
+                      if (isFinite(ao) && isFinite(ah) && isFinite(al) && isFinite(ac) && ac > 0) {
+                        var aslice = val.slice(-30);
+                        for (var ai = 0; ai < aslice.length; ai++) {
+                          var row = aslice[ai];
+                          if (Array.isArray(row) && row.length >= 5) {
+                            var r1 = Number(row[1]), r2 = Number(row[2]), r3 = Number(row[3]), r4 = Number(row[4]);
+                            if (isFinite(r1) && isFinite(r2) && isFinite(r3) && isFinite(r4) && r4 > 0) {
+                              found.push({ open: r1, high: r2, low: r3, close: r4 });
+                            }
+                          }
+                        }
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+              node = node.return || node.child;
+            }
+          }
+        }
+      }
+    } catch(e) {}
+    return found;
+  }
+
+  function renderCandlesToBase64(candles, ticks, livePrice, marketLabel, tfLabel) {
+    try {
+      var list = (candles && candles.length > 0) ? candles.slice(-28) : [];
+      if (list.length < 3 && ticks && ticks.length >= 3) {
+        list = [];
+        var step = Math.max(1, Math.floor(ticks.length / 18));
+        for (var ti = 0; ti < ticks.length; ti += step) {
+          var chunk = ticks.slice(ti, ti + step);
+          if (chunk.length === 0) continue;
+          var op = chunk[0].price;
+          var cl = chunk[chunk.length - 1].price;
+          var hi = op, lo = op;
+          for (var cj = 0; cj < chunk.length; cj++) {
+            if (chunk[cj].price > hi) hi = chunk[cj].price;
+            if (chunk[cj].price < lo) lo = chunk[cj].price;
+          }
+          list.push({ open: op, high: hi, low: lo, close: cl });
+        }
+      }
+      if (list.length < 2) return null;
+
+      var out = document.createElement('canvas');
+      out.width = 640;
+      out.height = 360;
+      var ctx = out.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.fillStyle = '#070d24';
+      ctx.fillRect(0, 0, 640, 360);
+
+      ctx.strokeStyle = 'rgba(0, 229, 255, 0.08)';
+      ctx.lineWidth = 1;
+      for (var gx = 0; gx < 640; gx += 48) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 360); ctx.stroke();
+      }
+      for (var gy = 0; gy < 360; gy += 36) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(640, gy); ctx.stroke();
+      }
+
+      var minP = list[0].low, maxP = list[0].high;
+      for (var i = 1; i < list.length; i++) {
+        if (list[i].low < minP) minP = list[i].low;
+        if (list[i].high > maxP) maxP = list[i].high;
+      }
+      if (livePrice && isFinite(livePrice) && livePrice > 0) {
+        if (livePrice < minP) minP = livePrice;
+        if (livePrice > maxP) maxP = livePrice;
+      }
+      var spread = Math.max(maxP - minP, (maxP || 1) * 0.00015);
+      var padV = spread * 0.14;
+      var loP = minP - padV;
+      var rng = Math.max(0.000001, (maxP + padV) - loP);
+      var plotTop = 36, plotH = 298;
+      function sy(v) { return plotTop + plotH - ((v - loP) / rng) * plotH; }
+
+      var stp = 540 / list.length;
+      var bw = Math.max(6, Math.min(20, stp - 5));
+      for (var k = 0; k < list.length; k++) {
+        var c = list[k];
+        var cx = 24 + k * stp + stp / 2;
+        var bull = c.close >= c.open;
+        ctx.strokeStyle = bull ? '#34d399' : '#f43f5e';
+        ctx.fillStyle = bull ? '#34d399' : '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, sy(c.high));
+        ctx.lineTo(cx, sy(c.low));
+        ctx.stroke();
+        var yo = sy(c.open), yc = sy(c.close);
+        ctx.fillRect(cx - bw / 2, Math.min(yo, yc), bw, Math.max(3, Math.abs(yc - yo)));
+      }
+
+      var curP = (livePrice && isFinite(livePrice) && livePrice > 0) ? livePrice : list[list.length - 1].close;
+      if (curP && isFinite(curP)) {
+        var py = Math.max(plotTop, Math.min(plotTop + plotH, sy(curP)));
+        ctx.strokeStyle = '#22d3ee';
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(566, py); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(566, py - 10, 72, 20);
+        ctx.fillStyle = '#070d24';
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(curP.toFixed(curP > 50 ? 3 : 5), 602, py + 4);
+      }
+
+      if (marketLabel) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(14, 10, 210, 22);
+        ctx.fillStyle = '#67e8f9';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(marketLabel + (tfLabel ? (' • ' + tfLabel) : ''), 22, 25);
+      }
+
+      var url = out.toDataURL('image/jpeg', 0.85);
+      var b64 = url.split(',')[1];
+      out.width = 0; out.height = 0;
+      if (b64 && b64.length > 200) return { base64: b64, mimeType: 'image/jpeg' };
+    } catch(e) {}
+    return null;
+  }
+
+  function tryDrawCanvasesSnapshotSync(layers) {
+    try {
+      if (!layers || layers.length === 0) return null;
+      var out = document.createElement('canvas');
+      out.width = 640;
+      out.height = 360;
+      var ctx = out.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#070d24';
+      ctx.fillRect(0, 0, out.width, out.height);
+      var drawn = 0;
+      for (var i = 0; i < layers.length; i++) {
+        try {
+          if (layers[i].width > 0 && layers[i].height > 0) {
+            ctx.drawImage(layers[i], 0, 0, layers[i].width, layers[i].height, 0, 0, out.width, out.height);
+            drawn++;
+          }
+        } catch(e){}
+      }
+      if (drawn > 0 && hasCapturedVisiblePixels(ctx, out.width, out.height)) {
+        var dUrl = out.toDataURL('image/jpeg', 0.85);
+        var b64 = dUrl.split(',')[1];
+        out.width = 0; out.height = 0;
+        if (b64 && b64.length > 200) return { base64: b64, mimeType: 'image/jpeg' };
+      }
+      // Check individual canvases in case a giant transparent overlay masked the real chart
+      for (var j = 0; j < layers.length; j++) {
+        try {
+          if (layers[j].width <= 0 || layers[j].height <= 0) continue;
           ctx.fillStyle = '#070d24';
           ctx.fillRect(0, 0, out.width, out.height);
-          var drawn = 0;
-          for (var i = 0; i < layers.length; i++) {
-            try {
-              if (layers[i].width > 0 && layers[i].height > 0) {
-                ctx.drawImage(layers[i], 0, 0, layers[i].width, layers[i].height, 0, 0, out.width, out.height);
-                drawn++;
-              }
-            } catch(e){}
-          }
-          if (drawn > 0 && hasCapturedVisiblePixels(ctx, out.width, out.height)) {
-            var dUrl = out.toDataURL('image/jpeg', 0.85);
-            var b64 = dUrl.split(',')[1];
-            out.width = 0; out.height = 0;
-            if (b64 && b64.length > 200) {
-              callback({ base64: b64, mimeType: 'image/jpeg' });
-              return;
-            }
-          }
-          out.width = 0; out.height = 0;
-        }
-      }
-    } catch(e){}
-
-    // Fallback check for Simulator DOM chart (if running inside simulator page)
-    try {
-      var simChart = document.querySelector('#simulator-view [data-running-candle-state]');
-      if (simChart) {
-        if (simChart.getAttribute('data-running-candle-state') === 'hidden') {
-          callback({ error: 'চার্টে রানিং ক্যান্ডেল দৃশ্যমান নেই! অনুগ্রহ করে চার্টকে সামনে আনুন।' });
-          return;
-        }
-        var cNodes = simChart.querySelectorAll('[data-candle="true"]');
-        var parsed = [];
-        for (var ci = 0; ci < cNodes.length; ci++) {
-          var cn = cNodes[ci];
-          var op = parseFloat(cn.getAttribute('data-open') || '');
-          var cl = parseFloat(cn.getAttribute('data-close') || '');
-          var hi = parseFloat(cn.getAttribute('data-high') || '');
-          var lo = parseFloat(cn.getAttribute('data-low') || '');
-          if (isFinite(op) && isFinite(cl) && isFinite(hi) && isFinite(lo)) {
-            parsed.push({ open: op, close: cl, high: hi, low: lo });
-          }
-        }
-        if (parsed.length > 0) {
-          var simOut = document.createElement('canvas');
-          simOut.width = 640; simOut.height = 360;
-          var sCtx = simOut.getContext('2d');
-          if (sCtx) {
-            sCtx.fillStyle = '#070d24';
-            sCtx.fillRect(0, 0, 640, 360);
-            var minP = Math.min.apply(null, parsed.map(function(c){ return c.low; }));
-            var maxP = Math.max.apply(null, parsed.map(function(c){ return c.high; }));
-            var padV = Math.max(0.0001, (maxP - minP) * 0.14);
-            var rng = Math.max(0.0002, (maxP + padV) - (minP - padV));
-            function sy(v) { return 36 + 298 - ((v - (minP - padV)) / rng) * 298; }
-            var stp = 544 / parsed.length;
-            var bw = Math.max(8, Math.min(20, stp - 6));
-            for (var k = 0; k < parsed.length; k++) {
-              var c = parsed[k];
-              var cx = 24 + k * stp + stp / 2;
-              var bull = c.close >= c.open;
-              sCtx.strokeStyle = bull ? '#34d399' : '#f43f5e';
-              sCtx.fillStyle = bull ? '#34d399' : '#f43f5e';
-              sCtx.lineWidth = 2;
-              sCtx.beginPath(); sCtx.moveTo(cx, sy(c.high)); sCtx.lineTo(cx, sy(c.low)); sCtx.stroke();
-              sCtx.fillRect(cx - bw / 2, Math.min(sy(c.open), sy(c.close)), bw, Math.max(3, Math.abs(sy(c.close) - sy(c.open))));
-            }
-            var sUrl = simOut.toDataURL('image/jpeg', 0.85);
+          ctx.drawImage(layers[j], 0, 0, layers[j].width, layers[j].height, 0, 0, out.width, out.height);
+          if (hasCapturedVisiblePixels(ctx, out.width, out.height)) {
+            var sUrl = out.toDataURL('image/jpeg', 0.85);
             var sb64 = sUrl.split(',')[1];
-            simOut.width = 0; simOut.height = 0;
-            if (sb64) { callback({ base64: sb64, mimeType: 'image/jpeg' }); return; }
+            out.width = 0; out.height = 0;
+            if (sb64 && sb64.length > 200) return { base64: sb64, mimeType: 'image/jpeg' };
           }
-        }
+        } catch(e){}
       }
+      out.width = 0; out.height = 0;
     } catch(e){}
+    return null;
+  }
 
-    if (!allowDisplayPrompt) {
-      callback({ error: 'দৃশ্যমান চার্ট ক্যাপচার করা যায়নি।' });
+  function captureRealStreamChartSnapshot(callback) {
+    function attemptBuild() {
+      var marketLbl = '';
+      try { marketLbl = extractQuotexAsset() || window.__ISHAK_CURRENT_ASSET__ || ''; } catch(e){}
+      var durVal = 5;
+      try { durVal = extractQuotexDuration() || tradeDuration || 5; } catch(e){}
+      var tfLbl = durVal >= 60 ? (Math.floor(durVal / 60) + 'M') : (durVal + 'S');
+      var liveP = null;
+      try { liveP = extractQuotexLivePrice(); } catch(e){}
+
+      var svgCandles = extractSvgCandles();
+      if (svgCandles && svgCandles.length >= 3) {
+        var svgSnap = renderCandlesToBase64(svgCandles, null, liveP, marketLbl, tfLbl);
+        if (svgSnap) return svgSnap;
+      }
+
+      var reactCandles = extractLiveReactChartCandles();
+      if (reactCandles && reactCandles.length >= 3) {
+        var rSnap = renderCandlesToBase64(reactCandles, null, liveP, marketLbl, tfLbl);
+        if (rSnap) return rSnap;
+      }
+
+      var realCandles = window.__ISHAK_REAL_CANDLES__ || [];
+      var realTicks = window.__ISHAK_REAL_TICKS__ || [];
+      if (realCandles.length >= 2 || realTicks.length >= 3) {
+        var wsSnap = renderCandlesToBase64(realCandles, realTicks, liveP, marketLbl, tfLbl);
+        if (wsSnap) return wsSnap;
+      }
+      return null;
+    }
+
+    var immediate = attemptBuild();
+    if (immediate) {
+      callback(immediate);
       return;
     }
 
-    // Explicit browser screen capture permission if WebGL canvas buffer was blank/tainted
-    if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+    // Brief live DOM/WebSocket tick sampler (~800ms) for first-click mobile startup
+    var sampleCount = 0;
+    var burstTimer = setInterval(function() {
+      sampleCount++;
+      try {
+        var lp = extractQuotexLivePrice();
+        if (lp && lp > 0) recordRealBrokerTick(lp, Date.now());
+      } catch(e){}
+      var snap = attemptBuild();
+      if (snap) {
+        clearInterval(burstTimer);
+        callback(snap);
+        return;
+      }
+      if (sampleCount >= 6) {
+        clearInterval(burstTimer);
+        callback(null);
+      }
+    }, 140);
+  }
+
+  function captureLiveQuotexChartFrame(allowDisplayPrompt, callback) {
+    // Stage 1: Multi-layer canvas composite + per-canvas visible pixel probe
+    var layers = findQuotexMainChartCanvases();
+    var syncSnap = tryDrawCanvasesSnapshotSync(layers);
+    if (syncSnap) {
+      callback(syncSnap);
+      return;
+    }
+
+    // Stage 2: RequestAnimationFrame + pointer nudge (catches WebGL buffers before compositor swap)
+    function afterCanvasAttempts() {
+      // Stage 3: Simulator DOM chart or SVG candles
+      try {
+        var simChart = document.querySelector('#simulator-view [data-running-candle-state]');
+        if (simChart) {
+          if (simChart.getAttribute('data-running-candle-state') === 'hidden') {
+            callback({ error: 'চার্টে রানিং ক্যান্ডেল দৃশ্যমান নেই! অনুগ্রহ করে চার্টকে সামনে আনুন।' });
+            return;
+          }
+          var cNodes = simChart.querySelectorAll('[data-candle="true"]');
+          var parsed = [];
+          for (var ci = 0; ci < cNodes.length; ci++) {
+            var cn = cNodes[ci];
+            var op = parseFloat(cn.getAttribute('data-open') || '');
+            var cl = parseFloat(cn.getAttribute('data-close') || '');
+            var hi = parseFloat(cn.getAttribute('data-high') || '');
+            var lo = parseFloat(cn.getAttribute('data-low') || '');
+            if (isFinite(op) && isFinite(cl) && isFinite(hi) && isFinite(lo)) {
+              parsed.push({ open: op, close: cl, high: hi, low: lo });
+            }
+          }
+          if (parsed.length > 0) {
+            var simSnap = renderCandlesToBase64(parsed, null, extractQuotexLivePrice(), extractQuotexAsset(), '');
+            if (simSnap) { callback(simSnap); return; }
+          }
+        }
+      } catch(e){}
+
+      var hasDisplayMedia = (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+      var isMobile = isMobileBrowserEnv();
+
+      // Stage 4A: On Mobile (where browsers don't support getDisplayMedia) or when prompt disabled, use real stream/React/SVG snapshot
+      if (isMobile || !hasDisplayMedia || !allowDisplayPrompt) {
+        captureRealStreamChartSnapshot(function(streamSnap) {
+          if (streamSnap) {
+            callback(streamSnap);
+          } else if (!allowDisplayPrompt) {
+            callback({ error: 'দৃশ্যমান চার্ট ক্যাপচার করা যায়নি।' });
+          } else {
+            callback({ error: 'লাইভ চার্ট ডেটা পড়া যায়নি! অনুগ্রহ করে ব্রোকার চার্টটি সম্পূর্ণ লোড ও দৃশ্যমান রেখে আবার চেষ্টা করুন।' });
+          }
+        });
+        return;
+      }
+
+      // Stage 4B: Desktop browser screen-capture prompt when WebGL canvas buffer was opaque/cleared
       var streamRef = null;
       navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
         .then(function(stream) {
@@ -5554,17 +5844,49 @@ javascript:(function(){
           if (b64 && b64.length > 200) {
             callback({ base64: b64, mimeType: 'image/jpeg' });
           } else {
-            callback({ error: 'স্ক্রিন ক্যাপচার থেকে বৈধ চার্ট ইমেজ পাওয়া যায়নি।' });
+            captureRealStreamChartSnapshot(function(fallbackSnap) {
+              if (fallbackSnap) callback(fallbackSnap);
+              else callback({ error: 'স্ক্রিন ক্যাপচার থেকে বৈধ চার্ট ইমেজ পাওয়া যায়নি।' });
+            });
           }
         })
         .catch(function() {
           if (streamRef) streamRef.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} });
-          callback({ error: 'চার্ট স্ক্রিন ক্যাপচারের অনুমতি পাওয়া যায়নি বা বাতিল করা হয়েছে।' });
+          captureRealStreamChartSnapshot(function(fallbackSnap) {
+            if (fallbackSnap) callback(fallbackSnap);
+            else callback({ error: 'চার্ট স্ক্রিন ক্যাপচারের অনুমতি পাওয়া যায়নি বা বাতিল করা হয়েছে।' });
+          });
         });
+    }
+
+    if (layers && layers.length > 0 && typeof requestAnimationFrame === 'function') {
+      try {
+        var r = layers[0].getBoundingClientRect();
+        var cx = r.left + r.width * 0.5;
+        var cy = r.top + r.height * 0.5;
+        layers[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx, clientY: cy }));
+        layers[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx + 2, clientY: cy - 1 }));
+      } catch(e){}
+      var frameTries = 0;
+      (function pollRaf() {
+        requestAnimationFrame(function() {
+          frameTries++;
+          var rafSnap = tryDrawCanvasesSnapshotSync(layers);
+          if (rafSnap) {
+            callback(rafSnap);
+            return;
+          }
+          if (frameTries < 3) {
+            pollRaf();
+          } else {
+            afterCanvasAttempts();
+          }
+        });
+      })();
       return;
     }
 
-    callback({ error: 'লাইভ চার্ট ক্যানভাস পাঠযোগ্য নয় এবং স্ক্রিন ক্যাপচার অ্যাক্সেস পাওয়া যায়নি।' });
+    afterCanvasAttempts();
   }
 
   var _tpGeminiB64Keys = [
@@ -5582,6 +5904,21 @@ javascript:(function(){
       } catch(e){}
     }
     return out;
+  }
+
+  function formatFriendlyLoaderGeminiError(rawMsg) {
+    var lower = String(rawMsg || '').toLowerCase();
+    if (
+      lower.indexOf('service account is deleted') !== -1 ||
+      (lower.indexOf('service account') !== -1 && lower.indexOf('disabled') !== -1) ||
+      lower.indexOf('unauthenticated') !== -1 ||
+      lower.indexOf('api_key_invalid') !== -1 ||
+      lower.indexOf('api key not valid') !== -1 ||
+      lower.indexOf('permission_denied') !== -1
+    ) {
+      return 'Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে Settings > Secrets প্যানেলে একটি সক্রিয় GEMINI_API_KEY যোগ করুন।';
+    }
+    return 'Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি' + (rawMsg ? ' (' + rawMsg + ')' : '।');
   }
 
   function cleanLoaderBase64Frame(b64Raw, mimeRaw) {
@@ -5616,6 +5953,13 @@ javascript:(function(){
   function startLoaderGeminiLiveSession(params, handlers) {
     var closed = false;
     var audioPlayer = createLoaderGeminiAudioPlayer();
+    var backendWs = null;
+    var backendOpened = false;
+    var sseController = null;
+    var sseSessionId = '';
+    var sseActiveUrl = '';
+    var usingSse = false;
+    var usingDirect = false;
     var ws = null;
     var setupReady = false;
     var currentTurn = 1;
@@ -5633,358 +5977,546 @@ javascript:(function(){
       return { sendAnalyzeFrame: function(){}, waitForAudioDrain: function(m, cb){ cb(); }, close: function(){} };
     }
 
-    var keys = getDecodedGeminiDirectKeys();
-    if (!keys.length) {
-      handlers.onError('Gemini API Key কনফিগার করা নেই।');
-      return { sendAnalyzeFrame: function(){}, waitForAudioDrain: function(m, cb){ cb(); }, close: function(){} };
-    }
-
     var marketStr = sanitizeLoaderTextField(params && params.market, 'Detected Market', 64);
     var timeframeStr = sanitizeLoaderTextField(params && params.timeframe, '5S', 16);
     var priceStr = (params && params.currentPrice !== undefined && params.currentPrice !== null)
       ? sanitizeLoaderTextField(String(params.currentPrice), '', 24)
       : '';
 
-    var startOffset = _tpGeminiKeyRotation % keys.length;
-    _tpGeminiKeyRotation = (_tpGeminiKeyRotation + 1) % keys.length;
-    var lastErrorMsg = '';
+    var primaryBackend = getTradePilotBackendUrl();
+    var secondaryBackend = 'https://ais-pre-anhgin7ighvwies242jykb-562202597253.asia-southeast1.run.app';
+    var backendCandidates = [primaryBackend];
+    if (secondaryBackend && primaryBackend !== secondaryBackend) {
+      backendCandidates.push(secondaryBackend);
+    }
 
-    var systemInstructionText = [
-      'You are a concise trading voice indicator speaking ONLY in Bengali with ZERO greetings, ZERO intro, ZERO filler words, and ZERO extra explanations.',
-      'NEVER say নমস্কার, হ্যালো, স্বাগতম, আমি TradePilot, or any greeting, disclaimer, or extra sentence.',
-      'Strictly observe ONLY what is actually visible in the provided chart image(s) (candles, wicks, body, trend, support, resistance, price action, momentum) to decide tool parameters.',
-      'Session flow:',
-      '1) Turn 1 (Scan Start): Speak ONLY this exact one short Bengali sentence (replacing <MARKET> with the exact open market name): "আমি <MARKET> মার্কেট বিশ্লেষণ করছি।" Do NOT say anything else and do NOT call publish_chart_analysis in Turn 1.',
-      '2) Turn 2 (Direction Decision): Inspect the latest visible chart frame and IMMEDIATELY call the `publish_chart_analysis` tool.',
-      '3) Spoken Conclusion right after tool confirmation: Speak ONLY ONE short Bengali sentence with NO extra words, NO percentages, and NO greetings:',
-      '- If direction is CALL: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"',
-      '- If direction is PUT: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
-    ].join('\n');
+    function handleBackendEvent(ev) {
+      if (closed || !ev) return;
+      if (ev.type === 'ready') {
+        backendOpened = true;
+        if (handlers.onReady) handlers.onReady();
+      } else if (ev.type === 'session_id') {
+        sseSessionId = String(ev.sessionId || '');
+      } else if (ev.type === 'audio' && ev.data) {
+        audioPlayer.enqueuePcmBase64(ev.data);
+      } else if (ev.type === 'analysis' && ev.data) {
+        analysisPublished = true;
+        handlers.onAnalysis(ev.data);
+      } else if (ev.type === 'complete') {
+        turn2SpeechComplete = true;
+        if (handlers.onComplete) handlers.onComplete();
+      } else if (ev.type === 'error') {
+        if (ev.code === 'NO_API_KEY' && !usingDirect) {
+          startDirectFallback();
+          return;
+        }
+        turn2SpeechComplete = true;
+        handlers.onError(formatFriendlyLoaderGeminiError(ev.message || ''));
+      }
+    }
 
-    var setupPayload = {
-      setup: {
-        model: 'models/gemini-3.8-live',
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: 'Kore'
+    function startDirectFallback() {
+      if (closed || usingDirect) return;
+      usingDirect = true;
+
+      var keys = getDecodedGeminiDirectKeys();
+      if (!keys.length) {
+        handlers.onError('Settings > Secrets প্যানেলে সক্রিয় GEMINI_API_KEY কনফিগার করা নেই।');
+        return;
+      }
+
+      var startOffset = _tpGeminiKeyRotation % keys.length;
+      _tpGeminiKeyRotation = (_tpGeminiKeyRotation + 1) % keys.length;
+      var lastErrorMsg = '';
+
+      var systemInstructionText = [
+        'You are a concise trading voice indicator speaking ONLY in Bengali with ZERO greetings, ZERO intro, ZERO filler words, and ZERO extra explanations.',
+        'NEVER say নমস্কার, হ্যালো, স্বাগতম, আমি TradePilot, or any greeting, disclaimer, or extra sentence.',
+        'Strictly observe ONLY what is actually visible in the provided chart image(s) (candles, wicks, body, trend, support, resistance, price action, momentum) to decide tool parameters.',
+        'Session flow:',
+        '1) Turn 1 (Scan Start): Speak ONLY this exact one short Bengali sentence (replacing <MARKET> with the exact open market name): "আমি <MARKET> মার্কেট বিশ্লেষণ করছি।" Do NOT say anything else and do NOT call publish_chart_analysis in Turn 1.',
+        '2) Turn 2 (Direction Decision): Inspect the latest visible chart frame and IMMEDIATELY call the `publish_chart_analysis` tool.',
+        '3) Spoken Conclusion right after tool confirmation: Speak ONLY ONE short Bengali sentence with NO extra words, NO percentages, and NO greetings:',
+        '- If direction is CALL: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"',
+        '- If direction is PUT: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
+      ].join('\n');
+
+      var setupPayload = {
+        setup: {
+          model: 'models/gemini-3.8-live',
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: 'Kore'
+                }
               }
             }
-          }
-        },
-        outputAudioTranscription: {},
-        systemInstruction: {
-          parts: [{ text: systemInstructionText }]
-        },
-        tools: [{
-          functionDeclarations: [{
-            name: 'publish_chart_analysis',
-            description: 'Publish the final observed chart direction and next-candle probability so the screen display matches the spoken Bengali conclusion 100%.',
-            parameters: {
-              type: 'OBJECT',
-              properties: {
-                direction: {
-                  type: 'STRING',
-                  description: 'CALL if upward probability is higher for the next candle; PUT if downward probability is higher.',
-                  enum: ['CALL', 'PUT']
+          },
+          outputAudioTranscription: {},
+          systemInstruction: {
+            parts: [{ text: systemInstructionText }]
+          },
+          tools: [{
+            functionDeclarations: [{
+              name: 'publish_chart_analysis',
+              description: 'Publish the final observed chart direction and next-candle probability so the screen display matches the spoken Bengali conclusion 100%.',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  direction: {
+                    type: 'STRING',
+                    description: 'CALL if upward probability is higher for the next candle; PUT if downward probability is higher.',
+                    enum: ['CALL', 'PUT']
+                  },
+                  probability: {
+                    type: 'INTEGER',
+                    description: 'Next-candle probability percentage from 52 to 94 based strictly on visible chart evidence.'
+                  },
+                  trend: {
+                    type: 'STRING',
+                    description: 'Short trend label for the chart UI card, e.g. Uptrend, Downtrend, or Consolidation.'
+                  },
+                  pattern: {
+                    type: 'STRING',
+                    description: 'Short candlestick/price-action observation for the UI card, e.g. Bullish Momentum or Upper Wick Rejection.'
+                  },
+                  support: {
+                    type: 'STRING',
+                    description: 'Nearest visible support level formatted cleanly as a numeric string.'
+                  },
+                  resistance: {
+                    type: 'STRING',
+                    description: 'Nearest visible resistance level formatted cleanly as a numeric string.'
+                  }
                 },
-                probability: {
-                  type: 'INTEGER',
-                  description: 'Next-candle probability percentage from 52 to 94 based strictly on visible chart evidence.'
-                },
-                trend: {
-                  type: 'STRING',
-                  description: 'Short trend label for the chart UI card, e.g. Uptrend, Downtrend, or Consolidation.'
-                },
-                pattern: {
-                  type: 'STRING',
-                  description: 'Short candlestick/price-action observation for the UI card, e.g. Bullish Momentum or Upper Wick Rejection.'
-                },
-                support: {
-                  type: 'STRING',
-                  description: 'Nearest visible support level formatted cleanly as a numeric string.'
-                },
-                resistance: {
-                  type: 'STRING',
-                  description: 'Nearest visible resistance level formatted cleanly as a numeric string.'
-                }
-              },
-              required: ['direction', 'probability', 'trend', 'pattern', 'support', 'resistance']
-            }
-          }]
-        }]
-      }
-    };
-
-    function wsSendJson(obj) {
-      if (closed || !ws || ws.readyState !== 1) return false;
-      try {
-        ws.send(JSON.stringify(obj));
-        return true;
-      } catch(e) {
-        return false;
-      }
-    }
-
-    function dispatchTurn2(frame) {
-      if (closed || !setupReady || currentTurn >= 2) return;
-      currentTurn = 2;
-      pendingAnalyze = null;
-      wsSendJson({
-        realtimeInput: {
-          video: {
-            data: frame.data,
-            mimeType: frame.mimeType
-          }
-        }
-      });
-      var pNote = frame.currentPrice ? (' বর্তমান প্রাইস: ' + frame.currentPrice + '।') : '';
-      wsSendJson({
-        clientContent: {
-          turns: [{
-            role: 'user',
-            parts: [{
-              text: 'এখন Turn 2 (' + marketStr + ', টাইমফ্রেম: ' + timeframeStr + '।' + pNote + '): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স ও প্রাইস অ্যাকশন দেখে এখনই publish_chart_analysis টুল কল করো। কোনো অতিরিক্ত কথা, শতাংশ বা নমস্কার বলবে না—টুল কলের পর শুধুমাত্র বলো: CALL হলে "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" অথবা PUT হলে "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
+                required: ['direction', 'probability', 'trend', 'pattern', 'support', 'resistance']
+              }
             }]
-          }],
-          turnComplete: true
+          }]
         }
-      });
-    }
+      };
 
-    function handleGeminiServerMsg(msg, attemptIndex) {
-      if (closed || !msg) return;
+      function wsSendJson(obj) {
+        if (closed || !ws || ws.readyState !== 1) return false;
+        try {
+          ws.send(JSON.stringify(obj));
+          return true;
+        } catch(e) {
+          return false;
+        }
+      }
 
-      if (msg.setupComplete && !setupReady) {
-        setupReady = true;
-        if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
-        if (handlers.onReady) handlers.onReady();
-
+      function dispatchTurn2(frame) {
+        if (closed || !setupReady || currentTurn >= 2) return;
+        currentTurn = 2;
+        pendingAnalyze = null;
         wsSendJson({
           realtimeInput: {
             video: {
-              data: initialFrame.data,
-              mimeType: initialFrame.mimeType
+              data: frame.data,
+              mimeType: frame.mimeType
             }
           }
         });
+        var pNote = frame.currentPrice ? (' বর্তমান প্রাইস: ' + frame.currentPrice + '।') : '';
         wsSendJson({
           clientContent: {
             turns: [{
               role: 'user',
               parts: [{
-                text: 'বর্তমান খোলা মার্কেট: ' + marketStr + '। কোনো নমস্কার, হ্যালো বা অতিরিক্ত কথা বলবে না। এখন শুধুমাত্র এই একটি লাইন বলো: "আমি ' + marketStr + ' মার্কেট বিশ্লেষণ করছি।"'
+                text: 'এখন Turn 2 (' + marketStr + ', টাইমফ্রেম: ' + timeframeStr + '।' + pNote + '): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স ও প্রাইস অ্যাকশন দেখে এখনই publish_chart_analysis টুল কল করো। কোনো অতিরিক্ত কথা, শতাংশ বা নমস্কার বলবে না—টুল কলের পর শুধুমাত্র বলো: CALL হলে "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" অথবা PUT হলে "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
               }]
             }],
             turnComplete: true
           }
         });
-
-        if (pendingAnalyze && turn1Completed) {
-          var p = pendingAnalyze;
-          pendingAnalyze = null;
-          dispatchTurn2(p);
-        }
-        return;
       }
 
-      if (msg.toolCall && Array.isArray(msg.toolCall.functionCalls) && msg.toolCall.functionCalls.length > 0) {
-        var calls = msg.toolCall.functionCalls;
-        var responses = [];
-        for (var i = 0; i < calls.length; i++) {
-          var call = calls[i];
-          if (call && call.name === 'publish_chart_analysis') {
-            var args = call.args || {};
-            var rawDir = String(args.direction || 'CALL').trim().toUpperCase();
-            var direction = rawDir === 'PUT' ? 'PUT' : 'CALL';
-            var rawProb = Number(args.probability);
-            var probability = isFinite(rawProb) ? Math.min(94, Math.max(52, Math.round(rawProb))) : 76;
-            var fallbackRes = formatLoaderFallbackLevel(priceStr, 1);
-            var fallbackSup = formatLoaderFallbackLevel(priceStr, -1);
+      function handleGeminiServerMsg(msg) {
+        if (closed || !msg) return;
 
-            var result = {
-              direction: direction,
-              isCall: direction === 'CALL',
-              probability: probability,
-              trend: sanitizeLoaderTextField(args.trend, direction === 'CALL' ? 'Uptrend' : 'Downtrend', 40),
-              pattern: sanitizeLoaderTextField(args.pattern, direction === 'CALL' ? 'Bullish Momentum' : 'Bearish Momentum', 48),
-              support: sanitizeLoaderTextField(args.support, fallbackSup, 24),
-              resistance: sanitizeLoaderTextField(args.resistance, fallbackRes, 24)
-            };
+        if (msg.setupComplete && !setupReady) {
+          setupReady = true;
+          if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+          if (handlers.onReady) handlers.onReady();
 
-            analysisPublished = true;
-            handlers.onAnalysis(result);
-
-            responses.push({
-              id: call.id,
-              name: call.name,
-              response: {
-                ok: true,
-                direction: result.direction,
-                probability: result.probability,
-                instruction: result.direction === 'CALL'
-                  ? 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"'
-                  : 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
+          wsSendJson({
+            realtimeInput: {
+              video: {
+                data: initialFrame.data,
+                mimeType: initialFrame.mimeType
               }
-            });
-          }
-        }
-        if (responses.length > 0) {
-          postToolAudioSeen = false;
-          wsSendJson({ toolResponse: { functionResponses: responses } });
-        }
-      }
-
-      var sc = msg.serverContent;
-      if (sc) {
-        var parts = sc.modelTurn && sc.modelTurn.parts;
-        if (Array.isArray(parts)) {
-          for (var j = 0; j < parts.length; j++) {
-            var part = parts[j];
-            if (part && part.inlineData && part.inlineData.data) {
-              if (analysisPublished) postToolAudioSeen = true;
-              audioPlayer.enqueuePcmBase64(part.inlineData.data);
             }
-          }
-        }
-
-        if (sc.outputTranscription && sc.outputTranscription.text) {
-          if (analysisPublished) postToolAudioSeen = true;
-        }
-
-        if (sc.turnComplete) {
-          if (currentTurn === 1) {
-            turn1Completed = true;
-            if (pendingAnalyze) {
-              var pend = pendingAnalyze;
-              pendingAnalyze = null;
-              dispatchTurn2(pend);
+          });
+          wsSendJson({
+            clientContent: {
+              turns: [{
+                role: 'user',
+                parts: [{
+                  text: 'বর্তমান খোলা মার্কেট: ' + marketStr + '। কোনো নমস্কার, হ্যালো বা অতিরিক্ত কথা বলবে না। এখন শুধুমাত্র এই একটি লাইন বলো: "আমি ' + marketStr + ' মার্কেট বিশ্লেষণ করছি।"'
+                }]
+              }],
+              turnComplete: true
             }
-          } else if (currentTurn >= 2) {
-            if (!analysisPublished && !nudgeSent) {
-              nudgeSent = true;
-              wsSendJson({
-                clientContent: {
-                  turns: [{
-                    role: 'user',
-                    parts: [{
-                      text: 'Call the `publish_chart_analysis` tool right now based on the chart image, then speak ONLY "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" (if CALL) or "নিশ্চিন্তে সেল ট্রেড করতে পারেন।" (if PUT) with no extra words.'
-                    }]
-                  }],
-                  turnComplete: true
+          });
+
+          if (pendingAnalyze && turn1Completed) {
+            var p = pendingAnalyze;
+            pendingAnalyze = null;
+            dispatchTurn2(p);
+          }
+          return;
+        }
+
+        if (msg.toolCall && Array.isArray(msg.toolCall.functionCalls) && msg.toolCall.functionCalls.length > 0) {
+          var calls = msg.toolCall.functionCalls;
+          var responses = [];
+          for (var i = 0; i < calls.length; i++) {
+            var call = calls[i];
+            if (call && call.name === 'publish_chart_analysis') {
+              var args = call.args || {};
+              var rawDir = String(args.direction || 'CALL').trim().toUpperCase();
+              var direction = rawDir === 'PUT' ? 'PUT' : 'CALL';
+              var rawProb = Number(args.probability);
+              var probability = isFinite(rawProb) ? Math.min(94, Math.max(52, Math.round(rawProb))) : 76;
+              var fallbackRes = formatLoaderFallbackLevel(priceStr, 1);
+              var fallbackSup = formatLoaderFallbackLevel(priceStr, -1);
+
+              var result = {
+                direction: direction,
+                isCall: direction === 'CALL',
+                probability: probability,
+                trend: sanitizeLoaderTextField(args.trend, direction === 'CALL' ? 'Uptrend' : 'Downtrend', 40),
+                pattern: sanitizeLoaderTextField(args.pattern, direction === 'CALL' ? 'Bullish Momentum' : 'Bearish Momentum', 48),
+                support: sanitizeLoaderTextField(args.support, fallbackSup, 24),
+                resistance: sanitizeLoaderTextField(args.resistance, fallbackRes, 24)
+              };
+
+              analysisPublished = true;
+              handlers.onAnalysis(result);
+
+              responses.push({
+                id: call.id,
+                name: call.name,
+                response: {
+                  ok: true,
+                  direction: result.direction,
+                  probability: result.probability,
+                  instruction: result.direction === 'CALL'
+                    ? 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে বাই ট্রেড করতে পারেন।"'
+                    : 'Speak ONLY this exact Bengali sentence with zero extra words, zero greetings, and no percentages: "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
                 }
               });
-            } else if (analysisPublished && postToolAudioSeen) {
-              turn2SpeechComplete = true;
-              if (handlers.onComplete) handlers.onComplete();
+            }
+          }
+          if (responses.length > 0) {
+            postToolAudioSeen = false;
+            wsSendJson({ toolResponse: { functionResponses: responses } });
+          }
+        }
+
+        var sc = msg.serverContent;
+        if (sc) {
+          var parts = sc.modelTurn && sc.modelTurn.parts;
+          if (Array.isArray(parts)) {
+            for (var j = 0; j < parts.length; j++) {
+              var part = parts[j];
+              if (part && part.inlineData && part.inlineData.data) {
+                if (analysisPublished) postToolAudioSeen = true;
+                audioPlayer.enqueuePcmBase64(part.inlineData.data);
+              }
+            }
+          }
+
+          if (sc.outputTranscription && sc.outputTranscription.text) {
+            if (analysisPublished) postToolAudioSeen = true;
+          }
+
+          if (sc.turnComplete) {
+            if (currentTurn === 1) {
+              turn1Completed = true;
+              if (pendingAnalyze) {
+                var pend = pendingAnalyze;
+                pendingAnalyze = null;
+                dispatchTurn2(pend);
+              }
+            } else if (currentTurn >= 2) {
+              if (!analysisPublished && !nudgeSent) {
+                nudgeSent = true;
+                wsSendJson({
+                  clientContent: {
+                    turns: [{
+                      role: 'user',
+                      parts: [{
+                        text: 'Call the `publish_chart_analysis` tool right now based on the chart image, then speak ONLY "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" (if CALL) or "নিশ্চিন্তে সেল ট্রেড করতে পারেন।" (if PUT) with no extra words.'
+                      }]
+                    }],
+                    turnComplete: true
+                  }
+                });
+              } else if (analysisPublished && postToolAudioSeen) {
+                turn2SpeechComplete = true;
+                if (handlers.onComplete) handlers.onComplete();
+              }
             }
           }
         }
       }
-    }
 
-    function decodeWsMessage(rawData, cb) {
-      if (typeof rawData === 'string') {
-        try { cb(JSON.parse(rawData)); } catch(e){}
-        return;
-      }
-      if (typeof Blob !== 'undefined' && rawData instanceof Blob) {
-        if (typeof rawData.text === 'function') {
-          rawData.text().then(function(txt) {
-            try { cb(JSON.parse(txt)); } catch(e){}
-          }).catch(function(){});
-        } else if (typeof FileReader !== 'undefined') {
-          var fr = new FileReader();
-          fr.onload = function() {
-            try { cb(JSON.parse(String(fr.result || ''))); } catch(e){}
-          };
-          fr.readAsText(rawData);
+      function decodeWsMessage(rawData, cb) {
+        if (typeof rawData === 'string') {
+          try { cb(JSON.parse(rawData)); } catch(e){}
+          return;
         }
-        return;
-      }
-      if (rawData instanceof ArrayBuffer || ArrayBuffer.isView(rawData)) {
-        try {
-          var decoded = new TextDecoder('utf-8').decode(rawData);
-          cb(JSON.parse(decoded));
-        } catch(e){}
-      }
-    }
-
-    function tryDirectAttempt(attempt) {
-      if (closed) return;
-      if (attempt >= keys.length) {
-        handlers.onError('Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি' + (lastErrorMsg ? ' (' + lastErrorMsg + ')' : '।'));
-        return;
-      }
-
-      var keyIdx = (startOffset + attempt) % keys.length;
-      var apiKey = keys[keyIdx];
-      var settledAttempt = false;
-      var wsUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(apiKey);
-
-      function failAndRotate(reason) {
-        if (settledAttempt || closed) return;
-        settledAttempt = true;
-        if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
-        lastErrorMsg = reason || 'Connection failed';
-        if (ws) {
-          ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
-          try { ws.close(); } catch(e){}
-          ws = null;
+        if (typeof Blob !== 'undefined' && rawData instanceof Blob) {
+          if (typeof rawData.text === 'function') {
+            rawData.text().then(function(txt) {
+              try { cb(JSON.parse(txt)); } catch(e){}
+            }).catch(function(){});
+          } else if (typeof FileReader !== 'undefined') {
+            var fr = new FileReader();
+            fr.onload = function() {
+              try { cb(JSON.parse(String(fr.result || ''))); } catch(e){}
+            };
+            fr.readAsText(rawData);
+          }
+          return;
         }
-        tryDirectAttempt(attempt + 1);
+        if (rawData instanceof ArrayBuffer || ArrayBuffer.isView(rawData)) {
+          try {
+            var decoded = new TextDecoder('utf-8').decode(rawData);
+            cb(JSON.parse(decoded));
+          } catch(e){}
+        }
       }
 
-      connectTimer = setTimeout(function() {
-        if (!setupReady && !closed) {
-          failAndRotate('Handshake timeout');
+      function tryDirectAttempt(attempt) {
+        if (closed) return;
+        if (attempt >= keys.length) {
+          handlers.onError(formatFriendlyLoaderGeminiError(lastErrorMsg));
+          return;
         }
-      }, 12000);
 
-      try {
-        ws = new WebSocket(wsUrl);
-        ws.onopen = function() {
-          if (closed) {
+        var keyIdx = (startOffset + attempt) % keys.length;
+        var apiKey = keys[keyIdx];
+        var settledAttempt = false;
+        var wsUrl = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(apiKey);
+
+        function failAndRotate(reason) {
+          if (settledAttempt || closed) return;
+          settledAttempt = true;
+          if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+          lastErrorMsg = reason || 'Connection failed';
+          if (ws) {
+            ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
             try { ws.close(); } catch(e){}
-            return;
+            ws = null;
           }
-          wsSendJson(setupPayload);
-        };
-        ws.onmessage = function(evt) {
+          tryDirectAttempt(attempt + 1);
+        }
+
+        connectTimer = setTimeout(function() {
+          if (!setupReady && !closed) {
+            failAndRotate('Handshake timeout');
+          }
+        }, 12000);
+
+        try {
+          ws = new WebSocket(wsUrl);
+          ws.onopen = function() {
+            if (closed) {
+              try { ws.close(); } catch(e){}
+              return;
+            }
+            wsSendJson(setupPayload);
+          };
+          ws.onmessage = function(evt) {
+            if (closed) return;
+            decodeWsMessage(evt.data, function(parsed) {
+              handleGeminiServerMsg(parsed);
+            });
+          };
+          ws.onerror = function() {
+            if (!setupReady && !closed) {
+              failAndRotate('WebSocket error on Key #' + (keyIdx + 1));
+            } else if (!closed && !analysisPublished) {
+              turn2SpeechComplete = true;
+              handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
+            } else if (analysisPublished) {
+              turn2SpeechComplete = true;
+            }
+          };
+          ws.onclose = function(ev) {
+            if (!setupReady && !closed) {
+              var reason = (ev && ev.reason) ? ev.reason : ('Close code ' + ((ev && ev.code) || 1006));
+              failAndRotate(reason);
+            } else if (!closed && !analysisPublished) {
+              turn2SpeechComplete = true;
+              handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
+            } else if (analysisPublished) {
+              turn2SpeechComplete = true;
+            }
+          };
+        } catch(err) {
+          failAndRotate((err && err.message) || 'WebSocket exception');
+        }
+      }
+
+      tryDirectAttempt(0);
+    }
+
+    function tryBackendSse(idx) {
+      if (closed || usingDirect) return;
+      if (idx >= backendCandidates.length) {
+        startDirectFallback();
+        return;
+      }
+      var baseUrl = backendCandidates[idx];
+      usingSse = true;
+      sseActiveUrl = baseUrl;
+      sseController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+      fetch(baseUrl + '/api/gemini-live-sse/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          market: marketStr,
+          timeframe: timeframeStr,
+          currentPrice: priceStr,
+          chartImageBase64: initialFrame.data,
+          chartMimeType: initialFrame.mimeType
+        }),
+        signal: sseController ? sseController.signal : undefined
+      })
+      .then(function(resp) {
+        var ct = (resp.headers && resp.headers.get('content-type')) || '';
+        if (!resp.ok || !resp.body || ct.indexOf('text/event-stream') === -1) {
+          throw new Error('SSE unavailable');
+        }
+        backendOpened = true;
+        if (pendingAnalyze) {
+          var p = pendingAnalyze;
+          pendingAnalyze = null;
+          setTimeout(function() {
+            if (sseSessionId && !closed) {
+              fetch(sseActiveUrl + '/api/gemini-live-sse/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  sessionId: sseSessionId,
+                  chartImageBase64: p.data,
+                  chartMimeType: p.mimeType,
+                  currentPrice: p.currentPrice
+                })
+              }).catch(function(){});
+            }
+          }, 150);
+        }
+        var reader = resp.body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = '';
+        function pump() {
           if (closed) return;
-          decodeWsMessage(evt.data, function(parsed) {
-            handleGeminiServerMsg(parsed, attempt);
+          reader.read().then(function(res) {
+            if (closed || res.done) return;
+            buffer += decoder.decode(res.value, { stream: true });
+            var lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (var li = 0; li < lines.length; li++) {
+              var tr = lines[li].trim();
+              if (tr.indexOf('data:') === 0) {
+                var js = tr.slice(5).trim();
+                if (js) {
+                  try { handleBackendEvent(JSON.parse(js)); } catch(e){}
+                }
+              }
+            }
+            pump();
+          }).catch(function() {
+            if (!closed && !backendOpened) tryBackendSse(idx + 1);
           });
-        };
-        ws.onerror = function() {
-          if (!setupReady && !closed) {
-            failAndRotate('WebSocket error on Key #' + (keyIdx + 1));
-          } else if (!closed && !analysisPublished) {
-            turn2SpeechComplete = true;
-            handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
-          } else if (analysisPublished) {
-            turn2SpeechComplete = true;
+        }
+        pump();
+      })
+      .catch(function(err) {
+        if (closed || (err && err.name === 'AbortError')) return;
+        usingSse = false;
+        sseSessionId = '';
+        if (!backendOpened) {
+          tryBackendSse(idx + 1);
+        }
+      });
+    }
+
+    function tryBackendWs(idx) {
+      if (closed || usingDirect) return;
+      if (idx >= backendCandidates.length) {
+        tryBackendSse(0);
+        return;
+      }
+      var baseUrl = backendCandidates[idx];
+      var bWsUrl = baseUrl.replace(/^http/i, 'ws') + '/api/gemini-live-ws';
+      var bOpened = false;
+      try {
+        backendWs = new WebSocket(bWsUrl);
+        var openGuard = setTimeout(function() {
+          if (!bOpened && !closed) {
+            try { backendWs.close(); } catch(e){}
+            backendWs = null;
+            tryBackendWs(idx + 1);
+          }
+        }, 4500);
+
+        backendWs.onopen = function() {
+          clearTimeout(openGuard);
+          if (closed) { try { backendWs.close(); } catch(e){} return; }
+          bOpened = true;
+          backendOpened = true;
+          backendWs.send(JSON.stringify({
+            type: 'start',
+            market: marketStr,
+            timeframe: timeframeStr,
+            currentPrice: priceStr,
+            chartImageBase64: initialFrame.data,
+            chartMimeType: initialFrame.mimeType
+          }));
+          if (pendingAnalyze) {
+            var p = pendingAnalyze;
+            pendingAnalyze = null;
+            backendWs.send(JSON.stringify({
+              type: 'analyze',
+              chartImageBase64: p.data,
+              chartMimeType: p.mimeType,
+              currentPrice: p.currentPrice
+            }));
           }
         };
-        ws.onclose = function(ev) {
-          if (!setupReady && !closed) {
-            var reason = (ev && ev.reason) ? ev.reason : ('Close code ' + ((ev && ev.code) || 1006));
-            failAndRotate(reason);
-          } else if (!closed && !analysisPublished) {
-            turn2SpeechComplete = true;
-            handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
-          } else if (analysisPublished) {
-            turn2SpeechComplete = true;
+        backendWs.onmessage = function(evt) {
+          try { handleBackendEvent(JSON.parse(String(evt.data))); } catch(e){}
+        };
+        backendWs.onerror = function() {
+          clearTimeout(openGuard);
+          if (!bOpened && !closed) {
+            try { backendWs.close(); } catch(e){}
+            backendWs = null;
+            tryBackendWs(idx + 1);
           }
         };
-      } catch(err) {
-        failAndRotate((err && err.message) || 'WebSocket exception');
+        backendWs.onclose = function() {
+          clearTimeout(openGuard);
+          if (!bOpened && !closed && !usingDirect && !usingSse) {
+            backendWs = null;
+            tryBackendWs(idx + 1);
+          }
+        };
+      } catch(e) {
+        tryBackendWs(idx + 1);
       }
     }
 
-    tryDirectAttempt(0);
+    tryBackendWs(0);
 
     return {
       sendAnalyzeFrame: function(b64, mime, price) {
@@ -5994,19 +6526,62 @@ javascript:(function(){
         var pStr = (price !== undefined && price !== null)
           ? sanitizeLoaderTextField(String(price), priceStr, 24)
           : priceStr;
-        if (!setupReady || !turn1Completed) {
+
+        if (usingDirect) {
+          if (!setupReady || !turn1Completed) {
+            pendingAnalyze = {
+              data: clean.data,
+              mimeType: clean.mimeType,
+              currentPrice: pStr
+            };
+            return;
+          }
+          // Dispatch via active direct WS handler
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({
+              realtimeInput: { video: { data: clean.data, mimeType: clean.mimeType } }
+            }));
+            var pN = pStr ? (' বর্তমান প্রাইস: ' + pStr + '।') : '';
+            ws.send(JSON.stringify({
+              clientContent: {
+                turns: [{
+                  role: 'user',
+                  parts: [{
+                    text: 'এখন Turn 2 (' + marketStr + ', টাইমফ্রেম: ' + timeframeStr + '।' + pN + '): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স ও প্রাইস অ্যাকশন দেখে এখনই publish_chart_analysis টুল কল করো। কোনো অতিরিক্ত কথা, শতাংশ বা নমস্কার বলবে না—টুল কলের পর শুধুমাত্র বলো: CALL হলে "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" অথবা PUT হলে "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
+                  }]
+                }],
+                turnComplete: true
+              }
+            }));
+          }
+          return;
+        }
+
+        if (backendWs && backendWs.readyState === 1) {
+          backendWs.send(JSON.stringify({
+            type: 'analyze',
+            chartImageBase64: clean.data,
+            chartMimeType: clean.mimeType,
+            currentPrice: pStr
+          }));
+        } else if (usingSse && sseSessionId && sseActiveUrl) {
+          fetch(sseActiveUrl + '/api/gemini-live-sse/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sessionId: sseSessionId,
+              chartImageBase64: clean.data,
+              chartMimeType: clean.mimeType,
+              currentPrice: pStr
+            })
+          }).catch(function(){});
+        } else {
           pendingAnalyze = {
             data: clean.data,
             mimeType: clean.mimeType,
             currentPrice: pStr
           };
-          return;
         }
-        dispatchTurn2({
-          data: clean.data,
-          mimeType: clean.mimeType,
-          currentPrice: pStr
-        });
       },
       waitForAudioDrain: function(maxWaitMs, cb) {
         var startedAt = Date.now();
@@ -6027,6 +6602,25 @@ javascript:(function(){
         closed = true;
         pendingAnalyze = null;
         if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+        if (backendWs) {
+          backendWs.onopen = backendWs.onmessage = backendWs.onerror = backendWs.onclose = null;
+          try {
+            if (backendWs.readyState === 1) backendWs.send(JSON.stringify({ type: 'close' }));
+            backendWs.close();
+          } catch(e){}
+          backendWs = null;
+        }
+        if (usingSse && sseSessionId && sseActiveUrl) {
+          fetch(sseActiveUrl + '/api/gemini-live-sse/close', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId: sseSessionId })
+          }).catch(function(){});
+        }
+        if (sseController) {
+          try { sseController.abort(); } catch(e){}
+          sseController = null;
+        }
         if (ws) {
           ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
           try { ws.close(); } catch(e){}
@@ -6037,16 +6631,18 @@ javascript:(function(){
     };
   }
 
-  // 🔍 Helper to locate the true main Quotex chart canvas (Filtering out price/time axis strips)
+  // 🔍 Helper to locate the true main Quotex chart canvases in bottom-to-top paint order
   function findQuotexMainChartCanvases() {
     var candidates = document.querySelectorAll(
       '.section-deal__chart canvas, .chart-container canvas, [class*="trading-chart"] canvas, [class*="chart-"] canvas, #chart canvas, main canvas, canvas'
     );
     var valid = [];
-    var maxArea = 0;
+    var seen = [];
 
     for (var i = 0; i < candidates.length; i++) {
       var c = candidates[i];
+      if (seen.indexOf(c) !== -1) continue;
+      seen.push(c);
       if (c.id === 'wf-capture-canvas' || c.id === 'wf-zoom-canvas' || c.id === 'ishak-temp-bg-canvas') continue;
       if (c.closest && (c.closest('#ishak-workflow-modal') || c.closest('#ishak-hud-panel') || c.closest('#ishak-trade-wrap') || c.closest('.ishak-dialog-modal'))) continue;
 
@@ -6062,20 +6658,28 @@ javascript:(function(){
       // Exclude time scale strip: short horizontal row (height <= 40 and width is wide)
       if (h <= 40 && w >= 80) continue;
 
-      var area = w * h;
-      if (area > maxArea) {
-        maxArea = area;
-      }
-      valid.push({ canvas: c, w: w, h: h, area: area });
+      var z = 0;
+      try {
+        var cs = window.getComputedStyle(c);
+        var pz = parseInt(cs.zIndex || '0', 10);
+        if (isFinite(pz)) z = pz;
+      } catch(e){}
+
+      valid.push({ canvas: c, w: w, h: h, area: w * h, order: z * 10000 + i });
     }
 
     if (valid.length === 0) return [];
 
-    // Sort by area descending: the largest canvas is the primary chart canvas
     valid.sort(function(a, b) { return b.area - a.area; });
     var primary = valid[0];
-    // Return only the primary candlestick chart canvas (zero stacked axis/crosshair layers)
-    return [primary.canvas];
+    var layers = valid.filter(function(v) { return v.w >= primary.w * 0.5 && v.h >= primary.h * 0.5; });
+    layers.sort(function(a, b) { return a.order - b.order; });
+
+    var result = layers.map(function(l) { return l.canvas; });
+    for (var vi = 0; vi < valid.length; vi++) {
+      if (result.indexOf(valid[vi].canvas) === -1) result.push(valid[vi].canvas);
+    }
+    return result;
   }
 
   // 7. CLICK TRIGGER WITH MANDATORY PRE-SCAN LIVE DATABASE LICENSE VERIFICATION + ONE-CLICK GEMINI LIVE ASSISTANT

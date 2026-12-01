@@ -36,9 +36,9 @@ const EMBEDDED_GEMINI_B64_KEYS = [
 
 export function getConfiguredGeminiKeys(): string[] {
   const candidates: Array<string | undefined> = [
+    process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY_1,
     process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY,
   ];
   const unique: string[] = [];
   for (const raw of candidates) {
@@ -57,7 +57,28 @@ export function getConfiguredGeminiKeys(): string[] {
       } catch {}
     }
   }
+  // Prefer standard AI Studio / Google Cloud API keys (e.g. AIza...) before Express AQ.* keys
+  unique.sort((a, b) => {
+    const aIsAq = a.startsWith("AQ.") ? 1 : 0;
+    const bIsAq = b.startsWith("AQ.") ? 1 : 0;
+    return aIsAq - bIsAq;
+  });
   return unique;
+}
+
+function formatFriendlyGeminiError(rawMsg: string): string {
+  const lower = (rawMsg || "").toLowerCase();
+  if (
+    lower.includes("service account is deleted") ||
+    lower.includes("service account") && lower.includes("disabled") ||
+    lower.includes("unauthenticated") ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("api key not valid") ||
+    lower.includes("permission_denied")
+  ) {
+    return "Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে Settings > Secrets প্যানেলে একটি সক্রিয় GEMINI_API_KEY যোগ বা আপডেট করুন।";
+  }
+  return `Gemini Live AI সংযোগ করা যায়নি (${rawMsg || "API key বা নেটওয়ার্ক সমস্যা"})।`;
 }
 
 export function validateChartFrameInput(base64Raw: string, mimeRaw?: string): { data: string; mimeType: string } | null {
@@ -212,7 +233,7 @@ export class GeminiLiveChartSession {
       this.emit({
         type: "error",
         code: "GEMINI_CONNECTION_FAILED",
-        message: `Gemini Live AI সংযোগ করা যায়নি (${lastErrorMessage || "API key বা নেটওয়ার্ক সমস্যা"})।`,
+        message: formatFriendlyGeminiError(lastErrorMessage),
       });
     }
   }

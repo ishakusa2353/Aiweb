@@ -52,24 +52,55 @@ function hasCanvasVisiblePixels(ctx: CanvasRenderingContext2D, w: number, h: num
   return false;
 }
 
+function getCanvasPaintOrderScore(el: HTMLCanvasElement, domIdx: number): number {
+  let z = 0;
+  try {
+    const cs = window.getComputedStyle(el);
+    const parsedZ = parseInt(cs.zIndex || '0', 10);
+    if (Number.isFinite(parsedZ)) z = parsedZ;
+  } catch {}
+  return z * 10000 + domIdx;
+}
+
+function findBrokerChartCanvases(): HTMLCanvasElement[] {
+  const candidates = document.querySelectorAll(
+    '.section-deal__chart canvas, .chart-container canvas, [class*="trading-chart"] canvas, [class*="chart-"] canvas, #chart canvas, main canvas, canvas'
+  );
+  const valid: { canvas: HTMLCanvasElement; area: number; w: number; h: number; order: number }[] = [];
+  const seen = new Set<HTMLCanvasElement>();
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i] as HTMLCanvasElement;
+    if (seen.has(c) || isInsideTradePilotUi(c)) continue;
+    seen.add(c);
+    const rect = c.getBoundingClientRect();
+    if (rect.width < 100 || rect.height < 70) continue;
+    if (rect.width <= 75 && rect.height >= 65) continue;
+    if (rect.height <= 40 && rect.width >= 80) continue;
+    valid.push({
+      canvas: c,
+      area: rect.width * rect.height,
+      w: rect.width,
+      h: rect.height,
+      order: getCanvasPaintOrderScore(c, i),
+    });
+  }
+  if (valid.length === 0) return [];
+  valid.sort((a, b) => b.area - a.area);
+  const primary = valid[0];
+  const layers = valid.filter((v) => v.w >= primary.w * 0.5 && v.h >= primary.h * 0.5);
+  layers.sort((a, b) => a.order - b.order);
+  const result = layers.map((l) => l.canvas);
+  for (const v of valid) {
+    if (result.indexOf(v.canvas) === -1) result.push(v.canvas);
+  }
+  return result;
+}
+
 function captureFromVisibleBrokerCanvas(): CapturedChartFrame | null {
   try {
-    const candidates = document.querySelectorAll(
-      '.section-deal__chart canvas, .chart-container canvas, [class*="trading-chart"] canvas, [class*="chart-"] canvas, #chart canvas, main canvas, canvas'
-    );
-    const valid: { canvas: HTMLCanvasElement; area: number }[] = [];
-    for (let i = 0; i < candidates.length; i++) {
-      const c = candidates[i] as HTMLCanvasElement;
-      if (isInsideTradePilotUi(c)) continue;
-      const rect = c.getBoundingClientRect();
-      if (rect.width < 120 || rect.height < 80) continue;
-      if (rect.width <= 75 && rect.height >= 65) continue;
-      if (rect.height <= 40 && rect.width >= 80) continue;
-      valid.push({ canvas: c, area: rect.width * rect.height });
-    }
-    if (valid.length === 0) return null;
+    const layers = findBrokerChartCanvases();
+    if (layers.length === 0) return null;
 
-    valid.sort((a, b) => b.area - a.area);
     const out = document.createElement('canvas');
     out.width = 640;
     out.height = 360;
@@ -79,13 +110,36 @@ function captureFromVisibleBrokerCanvas(): CapturedChartFrame | null {
     ctx.fillStyle = '#070d24';
     ctx.fillRect(0, 0, out.width, out.height);
 
-    // Draw primary canvas cleanly (and check if readable & non-blank)
-    const primary = valid[0].canvas;
-    if (primary.width <= 0 || primary.height <= 0) return null;
-    ctx.drawImage(primary, 0, 0, primary.width, primary.height, 0, 0, out.width, out.height);
+    let drawn = 0;
+    for (const layer of layers) {
+      try {
+        if (layer.width > 0 && layer.height > 0) {
+          ctx.drawImage(layer, 0, 0, layer.width, layer.height, 0, 0, out.width, out.height);
+          drawn++;
+        }
+      } catch {}
+    }
 
-    if (!hasCanvasVisiblePixels(ctx, out.width, out.height)) {
-      return null;
+    if (drawn === 0 || !hasCanvasVisiblePixels(ctx, out.width, out.height)) {
+      // Test individual layers in case a giant transparent overlay masked the chart
+      let foundSingle = false;
+      for (const layer of layers) {
+        try {
+          if (layer.width <= 0 || layer.height <= 0) continue;
+          ctx.fillStyle = '#070d24';
+          ctx.fillRect(0, 0, out.width, out.height);
+          ctx.drawImage(layer, 0, 0, layer.width, layer.height, 0, 0, out.width, out.height);
+          if (hasCanvasVisiblePixels(ctx, out.width, out.height)) {
+            foundSingle = true;
+            break;
+          }
+        } catch {}
+      }
+      if (!foundSingle) {
+        out.width = 0;
+        out.height = 0;
+        return null;
+      }
     }
 
     const dataUrl = out.toDataURL('image/jpeg', 0.85);
@@ -290,6 +344,23 @@ async function captureSingleFrameViaDisplayMedia(): Promise<CapturedChartFrame> 
 export async function captureVisibleChartFrame(allowDisplayPrompt = true): Promise<CapturedChartFrame> {
   const fromCanvas = captureFromVisibleBrokerCanvas();
   if (fromCanvas) return fromCanvas;
+
+  // Retry inside requestAnimationFrame after nudging broker chart canvas (helps WebGL buffers before swap)
+  const layers = findBrokerChartCanvases();
+  if (layers.length > 0 && typeof requestAnimationFrame === 'function') {
+    try {
+      const rect = layers[0].getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      layers[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx, clientY: cy }));
+      layers[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx + 2, clientY: cy - 1 }));
+    } catch {}
+    for (let f = 0; f < 3; f++) {
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const rafCap = captureFromVisibleBrokerCanvas();
+      if (rafCap) return rafCap;
+    }
+  }
 
   const fromSim = captureFromSimulatorDomChart();
   if (fromSim) return fromSim;
@@ -579,7 +650,20 @@ export function startGeminiLiveChartSession(
     const tryAttempt = (attempt: number) => {
       if (closed) return;
       if (attempt >= keys.length) {
-        handlers.onError(`Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি${lastErr ? ` (${lastErr})` : '।'}`);
+        const lowerErr = (lastErr || '').toLowerCase();
+        if (
+          lowerErr.includes('service account is deleted') ||
+          (lowerErr.includes('service account') && lowerErr.includes('disabled')) ||
+          lowerErr.includes('unauthenticated') ||
+          lowerErr.includes('api_key_invalid') ||
+          lowerErr.includes('permission_denied')
+        ) {
+          handlers.onError(
+            'Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে Settings > Secrets প্যানেলে একটি সক্রিয় GEMINI_API_KEY যোগ করুন।'
+          );
+        } else {
+          handlers.onError(`Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি${lastErr ? ` (${lastErr})` : '।'}`);
+        }
         return;
       }
 
