@@ -5890,8 +5890,8 @@ javascript:(function(){
   }
 
   var _tpGeminiB64Keys = [
-    'QVEuQWI4Uk42TGNGTGw5d1V5MU9NMjF0N0pGbm1YYkFRUUxQNURHNEpzd3M4MGxWbHhGNHc=',
-    'QVEuQWI4Uk42Slp0QWF4THY3SkFMcEhlQmJGYUg0emp5dWg0QWR4UUtwelNHb1U2WnRxb1E='
+    'QVEuQWI4Uk42SS1IY0otSDZhSk1mQktSLVJWeDFXaXNhZ3czY2FGa3ljZUVpTTZiOGR2Snc=',
+    'QVEuQWI4Uk42SWNlU1NKb1FYTUFfelN0Y0p2bUJmV2MzMV8zcVI4RF9TNm1rQzJrMmdXd1E='
   ];
   var _tpGeminiKeyRotation = 0;
 
@@ -5909,6 +5909,14 @@ javascript:(function(){
   function formatFriendlyLoaderGeminiError(rawMsg) {
     var lower = String(rawMsg || '').toLowerCase();
     if (
+      lower.indexOf('quota') !== -1 ||
+      lower.indexOf('resource_exhausted') !== -1 ||
+      lower.indexOf('rate limit') !== -1 ||
+      lower.indexOf('429') !== -1
+    ) {
+      return 'Gemini API-র নির্ধারিত লিমিট পূর্ণ হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।';
+    }
+    if (
       lower.indexOf('service account is deleted') !== -1 ||
       (lower.indexOf('service account') !== -1 && lower.indexOf('disabled') !== -1) ||
       lower.indexOf('unauthenticated') !== -1 ||
@@ -5916,7 +5924,7 @@ javascript:(function(){
       lower.indexOf('api key not valid') !== -1 ||
       lower.indexOf('permission_denied') !== -1
     ) {
-      return 'Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে Settings > Secrets প্যানেলে একটি সক্রিয় GEMINI_API_KEY যোগ করুন।';
+      return 'এই API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্টটি নিষ্ক্রিয় হয়ে গেছে। অনুগ্রহ করে সক্রিয় API Key ব্যবহার করুন।';
     }
     return 'Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি' + (rawMsg ? ' (' + rawMsg + ')' : '।');
   }
@@ -5969,6 +5977,8 @@ javascript:(function(){
     var nudgeSent = false;
     var turn2SpeechComplete = false;
     var pendingAnalyze = null;
+    var latestAnalyzeFrame = null;
+    var directDispatchTurn2Fn = null;
     var connectTimer = null;
 
     var initialFrame = cleanLoaderBase64Frame(params && params.chartImageBase64, params && params.chartMimeType);
@@ -6021,7 +6031,7 @@ javascript:(function(){
 
       var keys = getDecodedGeminiDirectKeys();
       if (!keys.length) {
-        handlers.onError('Settings > Secrets প্যানেলে সক্রিয় GEMINI_API_KEY কনফিগার করা নেই।');
+        handlers.onError('Gemini API Key কনফিগার করা নেই।');
         return;
       }
 
@@ -6133,6 +6143,7 @@ javascript:(function(){
           }
         });
       }
+      directDispatchTurn2Fn = dispatchTurn2;
 
       function handleGeminiServerMsg(msg) {
         if (closed || !msg) return;
@@ -6295,6 +6306,13 @@ javascript:(function(){
       function tryDirectAttempt(attempt) {
         if (closed) return;
         if (attempt >= keys.length) {
+          // If direct connection failed for non-auth network reason, try backend WS/SSE as backup
+          if (!backendFallbackStarted) {
+            backendFallbackStarted = true;
+            usingDirect = false;
+            tryBackendWs(0, lastErrorMsg);
+            return;
+          }
           handlers.onError(formatFriendlyLoaderGeminiError(lastErrorMsg));
           return;
         }
@@ -6309,6 +6327,18 @@ javascript:(function(){
           settledAttempt = true;
           if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
           lastErrorMsg = reason || 'Connection failed';
+          setupReady = false;
+          currentTurn = 1;
+          turn1Completed = false;
+          postToolAudioSeen = false;
+          nudgeSent = false;
+          if (latestAnalyzeFrame && !analysisPublished) {
+            pendingAnalyze = {
+              data: latestAnalyzeFrame.data,
+              mimeType: latestAnalyzeFrame.mimeType,
+              currentPrice: latestAnalyzeFrame.currentPrice
+            };
+          }
           if (ws) {
             ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
             try { ws.close(); } catch(e){}
@@ -6339,22 +6369,16 @@ javascript:(function(){
             });
           };
           ws.onerror = function() {
-            if (!setupReady && !closed) {
+            if (!closed && !analysisPublished) {
               failAndRotate('WebSocket error on Key #' + (keyIdx + 1));
-            } else if (!closed && !analysisPublished) {
-              turn2SpeechComplete = true;
-              handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
             } else if (analysisPublished) {
               turn2SpeechComplete = true;
             }
           };
           ws.onclose = function(ev) {
-            if (!setupReady && !closed) {
+            if (!closed && !analysisPublished) {
               var reason = (ev && ev.reason) ? ev.reason : ('Close code ' + ((ev && ev.code) || 1006));
               failAndRotate(reason);
-            } else if (!closed && !analysisPublished) {
-              turn2SpeechComplete = true;
-              handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
             } else if (analysisPublished) {
               turn2SpeechComplete = true;
             }
@@ -6367,10 +6391,13 @@ javascript:(function(){
       tryDirectAttempt(0);
     }
 
+    var backendFallbackStarted = false;
+    var directInitialErr = '';
+
     function tryBackendSse(idx) {
       if (closed || usingDirect) return;
       if (idx >= backendCandidates.length) {
-        startDirectFallback();
+        handlers.onError(formatFriendlyLoaderGeminiError(directInitialErr || 'Connection failed'));
         return;
       }
       var baseUrl = backendCandidates[idx];
@@ -6450,7 +6477,8 @@ javascript:(function(){
       });
     }
 
-    function tryBackendWs(idx) {
+    function tryBackendWs(idx, initialDirectErr) {
+      if (initialDirectErr) directInitialErr = initialDirectErr;
       if (closed || usingDirect) return;
       if (idx >= backendCandidates.length) {
         tryBackendSse(0);
@@ -6467,7 +6495,7 @@ javascript:(function(){
             backendWs = null;
             tryBackendWs(idx + 1);
           }
-        }, 4500);
+        }, 3500);
 
         backendWs.onopen = function() {
           clearTimeout(openGuard);
@@ -6516,7 +6544,8 @@ javascript:(function(){
       }
     }
 
-    tryBackendWs(0);
+    // Connect directly first using embedded API keys (fastest for browser/Quotex), with server fallback
+    startDirectFallback();
 
     return {
       sendAnalyzeFrame: function(b64, mime, price) {
@@ -6527,6 +6556,12 @@ javascript:(function(){
           ? sanitizeLoaderTextField(String(price), priceStr, 24)
           : priceStr;
 
+        latestAnalyzeFrame = {
+          data: clean.data,
+          mimeType: clean.mimeType,
+          currentPrice: pStr
+        };
+
         if (usingDirect) {
           if (!setupReady || !turn1Completed) {
             pendingAnalyze = {
@@ -6536,23 +6571,12 @@ javascript:(function(){
             };
             return;
           }
-          // Dispatch via active direct WS handler
-          if (ws && ws.readyState === 1) {
-            ws.send(JSON.stringify({
-              realtimeInput: { video: { data: clean.data, mimeType: clean.mimeType } }
-            }));
-            var pN = pStr ? (' বর্তমান প্রাইস: ' + pStr + '।') : '';
-            ws.send(JSON.stringify({
-              clientContent: {
-                turns: [{
-                  role: 'user',
-                  parts: [{
-                    text: 'এখন Turn 2 (' + marketStr + ', টাইমফ্রেম: ' + timeframeStr + '।' + pN + '): সর্বশেষ দৃশ্যমান চার্টের ক্যান্ডেল, উইক, বডি, ট্রেন্ড, সাপোর্ট, রেজিস্ট্যান্স ও প্রাইস অ্যাকশন দেখে এখনই publish_chart_analysis টুল কল করো। কোনো অতিরিক্ত কথা, শতাংশ বা নমস্কার বলবে না—টুল কলের পর শুধুমাত্র বলো: CALL হলে "নিশ্চিন্তে বাই ট্রেড করতে পারেন।" অথবা PUT হলে "নিশ্চিন্তে সেল ট্রেড করতে পারেন।"'
-                  }]
-                }],
-                turnComplete: true
-              }
-            }));
+          if (directDispatchTurn2Fn) {
+            directDispatchTurn2Fn({
+              data: clean.data,
+              mimeType: clean.mimeType,
+              currentPrice: pStr
+            });
           }
           return;
         }

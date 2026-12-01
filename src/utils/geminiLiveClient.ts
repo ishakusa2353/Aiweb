@@ -387,8 +387,8 @@ export interface ActiveGeminiLiveSession {
 }
 
 const DIRECT_GEMINI_B64_KEYS = [
-  'QVEuQWI4Uk42TGNGTGw5d1V5MU9NMjF0N0pGbm1YYkFRUUxQNURHNEpzd3M4MGxWbHhGNHc=',
-  'QVEuQWI4Uk42Slp0QWF4THY3SkFMcEhlQmJGYUg0emp5dWg0QWR4UUtwelNHb1U2WnRxb1E=',
+  'QVEuQWI4Uk42SS1IY0otSDZhSk1mQktSLVJWeDFXaXNhZ3czY2FGa3ljZUVpTTZiOGR2Snc=',
+  'QVEuQWI4Uk42SWNlU1NKb1FYTUFfelN0Y0p2bUJmV2MzMV8zcVI4RF9TNm1rQzJrMmdXd1E=',
 ];
 let directKeyRotation = 0;
 
@@ -477,6 +477,8 @@ export function startGeminiLiveChartSession(
   let directNudgeSent = false;
   let turn2SpeechComplete = false;
   let directPendingAnalyze: { data: string; mimeType: string; currentPrice?: string } | null = null;
+  let latestAnalyzeFrame: { data: string; mimeType: string; currentPrice?: string } | null = null;
+  let serverAnalysisReceived = false;
 
   const baseHttpUrl =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
@@ -499,11 +501,26 @@ export function startGeminiLiveChartSession(
     } else if (ev.type === 'audio' && ev.data) {
       audioPlayer?.enqueuePcmBase64(ev.data);
     } else if (ev.type === 'analysis' && ev.data) {
+      serverAnalysisReceived = true;
       handlers.onAnalysis(ev.data as GeminiChartAnalysis);
     } else if (ev.type === 'complete') {
       turn2SpeechComplete = true;
       handlers.onComplete?.();
     } else if (ev.type === 'error') {
+      if (!serverAnalysisReceived && !usingDirectFallback) {
+        try {
+          ws?.close();
+        } catch {}
+        ws = null;
+        if (sseController) {
+          try {
+            sseController.abort();
+          } catch {}
+          sseController = null;
+        }
+        startDirectGeminiWsFallback();
+        return;
+      }
       turn2SpeechComplete = true;
       handlers.onError(ev.message || 'Gemini Live সেশন ত্রুটি ঘটেছে।');
     }
@@ -652,15 +669,21 @@ export function startGeminiLiveChartSession(
       if (attempt >= keys.length) {
         const lowerErr = (lastErr || '').toLowerCase();
         if (
+          lowerErr.includes('quota') ||
+          lowerErr.includes('resource_exhausted') ||
+          lowerErr.includes('rate limit') ||
+          lowerErr.includes('429')
+        ) {
+          handlers.onError('Gemini API-র নির্ধারিত লিমিট পূর্ণ হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।');
+        } else if (
           lowerErr.includes('service account is deleted') ||
           (lowerErr.includes('service account') && lowerErr.includes('disabled')) ||
           lowerErr.includes('unauthenticated') ||
           lowerErr.includes('api_key_invalid') ||
+          lowerErr.includes('api key not valid') ||
           lowerErr.includes('permission_denied')
         ) {
-          handlers.onError(
-            'Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে Settings > Secrets প্যানেলে একটি সক্রিয় GEMINI_API_KEY যোগ করুন।'
-          );
+          handlers.onError('Gemini API Key নিষ্ক্রিয় বা অবৈধ হয়ে গেছে। অনুগ্রহ করে সক্রিয় API Key আপডেট করুন।');
         } else {
           handlers.onError(`Gemini Live সার্ভারের সাথে সংযোগ করা যায়নি${lastErr ? ` (${lastErr})` : '।'}`);
         }
@@ -679,6 +702,14 @@ export function startGeminiLiveChartSession(
           directConnectTimer = null;
         }
         lastErr = reason;
+        directSetupReady = false;
+        directTurn = 1;
+        directTurn1Completed = false;
+        directPostToolAudioSeen = false;
+        directNudgeSent = false;
+        if (latestAnalyzeFrame && !directAnalysisPublished) {
+          directPendingAnalyze = { ...latestAnalyzeFrame };
+        }
         if (directWs) {
           directWs.onopen = directWs.onmessage = directWs.onerror = directWs.onclose = null;
           try {
@@ -854,22 +885,16 @@ export function startGeminiLiveChartSession(
         };
 
         directWs.onerror = () => {
-          if (!directSetupReady && !closed) {
+          if (!closed && !directAnalysisPublished) {
             failAndRotate(`WebSocket error on Key #${keyIdx + 1}`);
-          } else if (!closed && !directAnalysisPublished) {
-            turn2SpeechComplete = true;
-            handlers.onError('Gemini Live সংযোগ বিচ্ছিন্ন হয়েছে।');
           } else if (directAnalysisPublished) {
             turn2SpeechComplete = true;
           }
         };
 
         directWs.onclose = (ev) => {
-          if (!directSetupReady && !closed) {
+          if (!closed && !directAnalysisPublished) {
             failAndRotate(ev?.reason || `Close code ${ev?.code || 1006}`);
-          } else if (!closed && !directAnalysisPublished) {
-            turn2SpeechComplete = true;
-            handlers.onError('Gemini Live সেশন বন্ধ হয়ে গেছে।');
           } else if (directAnalysisPublished) {
             turn2SpeechComplete = true;
           }
@@ -978,13 +1003,16 @@ export function startGeminiLiveChartSession(
   return {
     sendAnalyzeFrame: (base64, mimeType, currentPrice) => {
       if (closed) return;
+      const clean = cleanClientChartFrame(base64, mimeType);
+      const pStr =
+        currentPrice !== undefined && currentPrice !== null
+          ? sanitizeClientField(String(currentPrice), priceStr, 24)
+          : priceStr;
+      if (clean) {
+        latestAnalyzeFrame = { data: clean.data, mimeType: clean.mimeType, currentPrice: pStr };
+      }
       if (usingDirectFallback) {
-        const clean = cleanClientChartFrame(base64, mimeType);
         if (!clean) return;
-        const pStr =
-          currentPrice !== undefined && currentPrice !== null
-            ? sanitizeClientField(String(currentPrice), priceStr, 24)
-            : priceStr;
         if (!directSetupReady || !directTurn1Completed) {
           directPendingAnalyze = { data: clean.data, mimeType: clean.mimeType, currentPrice: pStr };
           return;

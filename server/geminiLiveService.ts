@@ -30,53 +30,58 @@ export interface StartSessionParams {
 let keyRotationOffset = 0;
 
 const EMBEDDED_GEMINI_B64_KEYS = [
-  "QVEuQWI4Uk42TGNGTGw5d1V5MU9NMjF0N0pGbm1YYkFRUUxQNURHNEpzd3M4MGxWbHhGNHc=",
-  "QVEuQWI4Uk42Slp0QWF4THY3SkFMcEhlQmJGYUg0emp5dWg0QWR4UUtwelNHb1U2WnRxb1E=",
+  "QVEuQWI4Uk42SS1IY0otSDZhSk1mQktSLVJWeDFXaXNhZ3czY2FGa3ljZUVpTTZiOGR2Snc=",
+  "QVEuQWI4Uk42SWNlU1NKb1FYTUFfelN0Y0p2bUJmV2MzMV8zcVI4RF9TNm1rQzJrMmdXd1E=",
 ];
 
+const DISABLED_KEY_PREFIXES = ["AQ.Ab8RN6LcFLl9", "AQ.Ab8RN6JZtAax"];
+
 export function getConfiguredGeminiKeys(): string[] {
-  const candidates: Array<string | undefined> = [
+  const unique: string[] = [];
+  const isDisabled = (k: string) => DISABLED_KEY_PREFIXES.some((p) => k.startsWith(p));
+
+  for (const b64 of EMBEDDED_GEMINI_B64_KEYS) {
+    try {
+      const decoded = Buffer.from(b64, "base64").toString("utf8").trim();
+      if (decoded && !isDisabled(decoded) && !unique.includes(decoded)) {
+        unique.push(decoded);
+      }
+    } catch {}
+  }
+
+  const envCandidates: Array<string | undefined> = [
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY_1,
     process.env.GEMINI_API_KEY_2,
   ];
-  const unique: string[] = [];
-  for (const raw of candidates) {
+  for (const raw of envCandidates) {
     const trimmed = (raw || "").trim();
-    if (trimmed && !unique.includes(trimmed)) {
+    if (trimmed && !isDisabled(trimmed) && !unique.includes(trimmed)) {
       unique.push(trimmed);
     }
   }
-  if (unique.length === 0) {
-    for (const b64 of EMBEDDED_GEMINI_B64_KEYS) {
-      try {
-        const decoded = Buffer.from(b64, "base64").toString("utf8").trim();
-        if (decoded && !unique.includes(decoded)) {
-          unique.push(decoded);
-        }
-      } catch {}
-    }
-  }
-  // Prefer standard AI Studio / Google Cloud API keys (e.g. AIza...) before Express AQ.* keys
-  unique.sort((a, b) => {
-    const aIsAq = a.startsWith("AQ.") ? 1 : 0;
-    const bIsAq = b.startsWith("AQ.") ? 1 : 0;
-    return aIsAq - bIsAq;
-  });
   return unique;
 }
 
 function formatFriendlyGeminiError(rawMsg: string): string {
   const lower = (rawMsg || "").toLowerCase();
   if (
+    lower.includes("quota") ||
+    lower.includes("resource_exhausted") ||
+    lower.includes("rate limit") ||
+    lower.includes("429")
+  ) {
+    return "Gemini API-র নির্ধারিত লিমিট পূর্ণ হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।";
+  }
+  if (
     lower.includes("service account is deleted") ||
-    lower.includes("service account") && lower.includes("disabled") ||
+    (lower.includes("service account") && lower.includes("disabled")) ||
     lower.includes("unauthenticated") ||
     lower.includes("api_key_invalid") ||
     lower.includes("api key not valid") ||
     lower.includes("permission_denied")
   ) {
-    return "Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে Settings > Secrets প্যানেলে একটি সক্রিয় GEMINI_API_KEY যোগ বা আপডেট করুন।";
+    return "Gemini API Key-টির সাথে যুক্ত সার্ভিস অ্যাকাউন্ট বা কী নিষ্ক্রিয়/বাতিল হয়ে গেছে। অনুগ্রহ করে একটি সক্রিয় API Key ব্যবহার করুন।";
   }
   return `Gemini Live AI সংযোগ করা যায়নি (${rawMsg || "API key বা নেটওয়ার্ক সমস্যা"})।`;
 }
@@ -170,6 +175,12 @@ export class GeminiLiveChartSession {
   private postToolAudioSeen = false;
   private nudgeSent = false;
   private pendingAnalyze: { data: string; mimeType: string; currentPrice?: string } | null = null;
+  private latestAnalyze: { data: string; mimeType: string; currentPrice?: string } | null = null;
+  private initialFrame: { data: string; mimeType: string } | null = null;
+  private configuredKeys: string[] = [];
+  private keyStartOffset = 0;
+  private currentAttempt = 0;
+  private rotating = false;
   private emit: (event: LiveSessionEvent) => void;
   private currentMarket = "";
   private currentTimeframe = "5S";
@@ -188,7 +199,7 @@ export class GeminiLiveChartSession {
       this.emit({
         type: "error",
         code: "NO_API_KEY",
-        message: "সার্ভারে Gemini API Key কনফিগার করা নেই। Settings > Secrets-এ GEMINI_API_KEY_1 এবং GEMINI_API_KEY_2 যোগ করুন।",
+        message: "সার্ভারে সক্রিয় Gemini API Key কনফিগার করা নেই।",
       });
       return;
     }
@@ -208,19 +219,25 @@ export class GeminiLiveChartSession {
     this.currentPriceStr = params.currentPrice !== undefined && params.currentPrice !== null
       ? sanitizeTextField(String(params.currentPrice), "", 24)
       : "";
-
-    const startOffset = keyRotationOffset % keys.length;
+    this.initialFrame = validatedFrame;
+    this.configuredKeys = keys;
+    this.keyStartOffset = keyRotationOffset % keys.length;
     keyRotationOffset = (keyRotationOffset + 1) % keys.length;
 
-    let lastErrorMessage = "";
-    for (let attempt = 0; attempt < keys.length; attempt++) {
+    await this.runKeyAttempts(0, "");
+  }
+
+  private async runKeyAttempts(fromAttempt: number, prevError: string): Promise<void> {
+    let lastErrorMessage = prevError;
+    for (let attempt = fromAttempt; attempt < this.configuredKeys.length; attempt++) {
       if (this.closed) return;
-      const idx = (startOffset + attempt) % keys.length;
-      const apiKey = keys[idx];
+      this.currentAttempt = attempt;
+      const idx = (this.keyStartOffset + attempt) % this.configuredKeys.length;
+      const apiKey = this.configuredKeys[idx];
       this.activeKeyIdx = idx + 1;
 
       try {
-        await this.connectWithKey(apiKey, validatedFrame);
+        await this.connectWithKey(apiKey, this.initialFrame!);
         return;
       } catch (err: any) {
         lastErrorMessage = err?.message || "Gemini Live connection failed";
@@ -236,6 +253,31 @@ export class GeminiLiveChartSession {
         message: formatFriendlyGeminiError(lastErrorMessage),
       });
     }
+  }
+
+  private async rotateAfterRuntimeFailure(reason: string): Promise<void> {
+    if (this.closed || this.rotating || this.analysisPublished) return;
+    const nextAttempt = this.currentAttempt + 1;
+    if (nextAttempt >= this.configuredKeys.length) {
+      this.emit({
+        type: "error",
+        code: "GEMINI_LIVE_RUNTIME_ERROR",
+        message: formatFriendlyGeminiError(reason),
+      });
+      return;
+    }
+    this.rotating = true;
+    console.warn(`[GeminiLive] Rotating from Key #${this.activeKeyIdx} to backup key due to runtime error: ${reason}`);
+    this.safeCloseLiveOnly();
+    this.currentTurn = 1;
+    this.turn1Completed = false;
+    this.postToolAudioSeen = false;
+    this.nudgeSent = false;
+    if (this.latestAnalyze) {
+      this.pendingAnalyze = { ...this.latestAnalyze };
+    }
+    this.rotating = false;
+    await this.runKeyAttempts(nextAttempt, reason);
   }
 
   private async connectWithKey(apiKey: string, initialFrame: { data: string; mimeType: string }): Promise<void> {
@@ -288,12 +330,8 @@ export class GeminiLiveChartSession {
                 reject(new Error(msg));
                 return;
               }
-              if (!this.closed) {
-                this.emit({
-                  type: "error",
-                  code: "GEMINI_LIVE_RUNTIME_ERROR",
-                  message: `Gemini Live সেশন ত্রুটি: ${msg}`,
-                });
+              if (!this.closed && !this.analysisPublished && !this.rotating) {
+                void this.rotateAfterRuntimeFailure(msg);
               }
             },
             onclose: (ev: any) => {
@@ -302,6 +340,11 @@ export class GeminiLiveChartSession {
                 settled = true;
                 const reason = ev?.reason ? `: ${ev.reason}` : "";
                 reject(new Error(`Gemini Live closed before open${reason}`));
+                return;
+              }
+              if (!this.closed && !this.analysisPublished && !this.rotating) {
+                const reason = ev?.reason || `Close code ${ev?.code || 1006}`;
+                void this.rotateAfterRuntimeFailure(reason);
               }
             },
           },
@@ -369,7 +412,7 @@ export class GeminiLiveChartSession {
   }
 
   public submitAnalyzeFrame(frameBase64: string, mimeType?: string, currentPrice?: string | number): void {
-    if (this.closed || !this.liveSession) return;
+    if (this.closed) return;
 
     const validated = validateChartFrameInput(frameBase64, mimeType);
     if (!validated) {
@@ -385,12 +428,14 @@ export class GeminiLiveChartSession {
       ? sanitizeTextField(String(currentPrice), this.currentPriceStr, 24)
       : this.currentPriceStr;
 
-    if (!this.turn1Completed) {
-      this.pendingAnalyze = {
-        data: validated.data,
-        mimeType: validated.mimeType,
-        currentPrice: priceStr,
-      };
+    this.latestAnalyze = {
+      data: validated.data,
+      mimeType: validated.mimeType,
+      currentPrice: priceStr,
+    };
+
+    if (!this.liveSession || !this.turn1Completed) {
+      this.pendingAnalyze = { ...this.latestAnalyze };
       return;
     }
 
